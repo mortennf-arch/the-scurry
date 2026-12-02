@@ -7,6 +7,7 @@ export interface KeyLayout {
   left: string[]; right: string[]; up: string[]; down: string[];
   a: string[]; b: string[];
   pause: string[]; debug: string[]; back: string[];
+  tools: string[]; restart: string[];
 }
 
 // KeyboardEvent.code values are physical key positions, so the layouts work on Norwegian keyboards too.
@@ -14,12 +15,13 @@ export const LAYOUT_A: KeyLayout = {
   id: 'kbA', label: L('Tastatur A (WASD + mellomrom)', 'Keyboard A (WASD + space)'),
   left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], a: ['Space'], b: ['ShiftLeft'],
   pause: ['Escape', 'KeyP'], debug: ['F2'], back: ['Escape'],
+  tools: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], restart: ['KeyR'],
 };
 
 export const LAYOUT_B: KeyLayout = {
   id: 'kbB', label: L('Tastatur B (piler + enter)', 'Keyboard B (arrows + enter)'),
   left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Enter', 'NumpadEnter'], b: ['ShiftRight'],
-  pause: [], debug: [], back: ['Backspace'],
+  pause: [], debug: [], back: ['Backspace'], tools: [], restart: [],
 };
 
 /** Key state, once for the whole page; every layout reads from it. */
@@ -61,7 +63,7 @@ export class KeyboardDevice implements InputDevice {
     this.label = layout.label;
     this.keys = tracker ??= new KeyTracker();
     const l = layout;
-    this.keys.register([...l.left, ...l.right, ...l.up, ...l.down, ...l.a, ...l.b, ...l.debug, ...l.back]);
+    this.keys.register([...l.left, ...l.right, ...l.up, ...l.down, ...l.a, ...l.b, ...l.debug, ...l.back, ...l.tools, ...l.restart]);
   }
 
   poll(): ActionState {
@@ -74,12 +76,14 @@ export class KeyboardDevice implements InputDevice {
     a.b = held(l.b);
     a.navX = a.moveX;
     a.navY = a.moveY;
-    const pressed = this.keys.take([...l.a, ...l.back, ...l.pause, ...l.debug]);
+    const pressed = this.keys.take([...l.a, ...l.back, ...l.pause, ...l.debug, ...l.tools, ...l.restart]);
     const hit = (codes: string[]) => codes.some((c) => pressed.has(c));
     a.accept = hit(l.a);
     a.back = hit(l.back);
     a.pause = hit(l.pause);
     a.debug = hit(l.debug);
+    a.restart = hit(l.restart);
+    l.tools.forEach((c, i) => { if (pressed.has(c)) a.tool = i + 1; });
     return a;
   }
 }

@@ -11,12 +11,15 @@ import { L } from '../i18n';
 interface Slider { id: string; no: string; en: string; min: number; max: number; step: number; def: number }
 
 const SLIDERS: Slider[] = [
-  { id: 'bodySize', no: 'Størrelse på kroppen', en: 'Body size', min: 6, max: 40, step: 1, def: 16 },
-  { id: 'sparkSize', no: 'Gnister', en: 'Sparks', min: 0, max: 10, step: 0.5, def: 3 },
-  { id: 'bgLight', no: 'Lys i bakgrunnen (%)', en: 'Background light (%)', min: 0, max: 100, step: 1, def: 12 },
+  { id: 'light', no: 'Lys (%)', en: 'Light (%)', min: 0, max: 100, step: 1, def: 45 },
+  { id: 'squirrelSize', no: 'Ekornstørrelse (%)', en: 'Squirrel size (%)', min: 50, max: 200, step: 5, def: 100 },
+  { id: 'markSize', no: 'Læringsmerke (%)', en: 'Learning mark (%)', min: 0, max: 250, step: 5, def: 150 },
+  { id: 'gore', no: 'Søl', en: 'Gore', min: 0, max: 3, step: 0.25, def: 1 },
+  { id: 'groundDepth', no: 'Bakkens dybde (R for å se)', en: 'Ground depth (R to see)', min: 4, max: 40, step: 1, def: 16 },
   { id: 'camFov', no: 'Kamera: synsvinkel (°)', en: 'Camera: field of view (°)', min: 15, max: 75, step: 1, def: 40 },
-  { id: 'camHeight', no: 'Kamera: høyde', en: 'Camera: height', min: 0, max: 80, step: 1, def: 28 },
-  { id: 'camDist', no: 'Kamera: avstand', en: 'Camera: distance', min: 60, max: 400, step: 5, def: 190 },
+  { id: 'camHeight', no: 'Kamera: høyde', en: 'Camera: height', min: 0, max: 120, step: 1, def: 46 },
+  { id: 'camDist', no: 'Kamera: avstand', en: 'Camera: distance', min: 60, max: 400, step: 5, def: 145 },
+  { id: 'camLook', no: 'Kamera: ser mot høyde', en: 'Camera: look-at height', min: 0, max: 80, step: 1, def: 34 },
 ];
 
 const KEY = `${STORAGE}.tuning.v1`;

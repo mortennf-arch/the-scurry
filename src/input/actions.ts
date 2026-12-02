@@ -14,10 +14,19 @@ export interface ActionState {
   navY: number;
   accept: boolean;   // edge-triggered
   back: boolean;     // edge-triggered
+  // Pointer (mouse). The view turns it into a level cell; the simulation never sees pixels.
+  pointerX: number;  // -1 (left) .. 1 (right) of the game area, NaN when there is no pointer
+  pointerY: number;  // -1 (bottom) .. 1 (top)
+  use: boolean;      // edge-triggered: use the selected tool at the pointer
+  stone: boolean;    // edge-triggered: drop a stone at the pointer, whatever tool is selected
+  tool: number;      // edge-triggered: 1..4 picks a tool, 0 = no pick
+  toolCycle: number; // edge-triggered: -1 / 1 steps through the tools
+  restart: boolean;  // edge-triggered
 }
 
 export const emptyActions = (): ActionState => ({
   moveX: 0, moveY: 0, a: false, b: false, pause: false, debug: false, navX: 0, navY: 0, accept: false, back: false,
+  pointerX: NaN, pointerY: NaN, use: false, stone: false, tool: 0, toolCycle: 0, restart: false,
 });
 
 /** A source of actions: one keyboard layout or one gamepad. */
@@ -38,6 +47,9 @@ export function mergeActions(states: ActionState[]): ActionState {
     out.navY = big(out.navY, s.navY);
     out.a ||= s.a; out.b ||= s.b; out.pause ||= s.pause; out.debug ||= s.debug;
     out.accept ||= s.accept; out.back ||= s.back;
+    if (!Number.isNaN(s.pointerX)) { out.pointerX = s.pointerX; out.pointerY = s.pointerY; }
+    out.use ||= s.use; out.stone ||= s.stone; out.restart ||= s.restart;
+    out.tool ||= s.tool; out.toolCycle ||= s.toolCycle;
   }
   return out;
 }
