@@ -13,6 +13,7 @@ interface Slider { id: string; no: string; en: string; min: number; max: number;
 const SLIDERS: Slider[] = [
   { id: 'light', no: 'Lys (%)', en: 'Light (%)', min: 0, max: 100, step: 1, def: 45 },
   { id: 'squirrelSize', no: 'Ekornstørrelse (%)', en: 'Squirrel size (%)', min: 50, max: 200, step: 5, def: 100 },
+  { id: 'markSize', no: 'Læringsmerke (%)', en: 'Learning mark (%)', min: 0, max: 250, step: 5, def: 150 },
   { id: 'gore', no: 'Søl', en: 'Gore', min: 0, max: 3, step: 0.25, def: 1 },
   { id: 'groundDepth', no: 'Bakkens dybde (R for å se)', en: 'Ground depth (R to see)', min: 4, max: 40, step: 1, def: 16 },
   { id: 'camFov', no: 'Kamera: synsvinkel (°)', en: 'Camera: field of view (°)', min: 15, max: 75, step: 1, def: 40 },

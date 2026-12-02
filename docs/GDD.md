@@ -39,11 +39,15 @@ Usynlig gudehånd som plasserer ting, eventuelt en slags rottefanger-figur. Ikke
 
 ## Kontroller
 
-Åpent. Mus er mulig (passer en gudehånd som plasserer ting), tastatur og spillkontroller er støttet i koden. Primært én spiller, men arkitekturen skal tåle co-op og kanskje PvP senere. Avklares før første prototype.
+Mus (B-004). Tastatur og spillkontroller er støttet i koden og kan få en markør senere. Primært én spiller, men arkitekturen skal tåle co-op og kanskje PvP senere.
 
 | Handling | Tastatur | Kontroller | Mus |
 |---|---|---|---|
-| … | … | … | … |
+| Velg verktøy | 1–4 | – | hjul |
+| Plasser felle / slipp stein | – | – | venstreklikk |
+| Slipp stein | – | – | høyreklikk |
+| Slipp flokken løs | mellomrom | – | – |
+| Ny runde | R | – | – |
 
 ## Verden og historie
 
@@ -79,7 +83,6 @@ Ideer samles her og plukkes én om gangen etter testing.
 
 ## Åpne spørsmål
 
-- Input: mus, tastatur/kontroller, eller begge?
 - Gudehånd eller rottefanger-figur?
 - Hvordan læringen skal se ut (en lysende «advarsel» over fella? ekorn som stopper og peker?) og hvor fort den skal gå.
 - Hva målet er (hvor skal ekornene?), og hva som skjer med ekorn som slipper unna mellom rundene.

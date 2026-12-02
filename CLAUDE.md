@@ -8,7 +8,7 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 - Player-facing text always through `L('norsk', 'English')`; the English must read naturally.
 
 ## Code rules
-- Game code reads actions (`src/input/actions.ts`), never keys or buttons. Whether the mouse is used is an open question (see `docs/beslutningslogg.md`); if it comes in, it goes through actions too.
+- Game code reads actions (`src/input/actions.ts`), never keys or buttons. The mouse is the main input (B-004); it goes through actions too (`src/input/mouse.ts`), and the sim only sees a command plus a level cell.
 - `src/core` is the simulation: no three.js, no DOM, no `Math.random()`, no `Math.sin/cos/atan2/exp/pow/hypot` (use `M` from `dmath.ts`), no wall-clock time. Randomness via `nextRandom(world)`. The simulation only sees packed inputs.
 - Presentation may use its own random and native maths, but never writes to the world.
 - New look/feel values go in the F2 panel (`src/debug/tuning.ts`) from the first draft, so Morten can judge them on his own screen. His picks become the defaults.

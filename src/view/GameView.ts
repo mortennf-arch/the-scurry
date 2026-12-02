@@ -27,6 +27,9 @@ const TOOL_NAMES: Record<Tool, [string, string]> = {
   4: ['Stein', 'Rock'],
 };
 
+/** Mark colours per trap kind: spikes, snap trap, seesaw. */
+const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff'];
+
 const COL = {
   ground: 0x4a505c, top: 0x6f7d5a, back: 0x1c2029, squirrel: 0xc47a3c, belly: 0xe8c39a,
   metal: 0x9aa3b0, wood: 0x8a6a48, stone: 0x7d7f86, blood: 0xb0182a, goal: 0x58d68d, ok: 0x58d68d, bad: 0xe05a5a,
@@ -57,6 +60,8 @@ export class GameView {
   private squirrelMeshes = new Map<number, THREE.Group>();
   private trapMeshes = new Map<number, THREE.Group>();
   private stoneMeshes = new Map<number, THREE.Mesh>();
+  private marks = new Map<number, THREE.Sprite>();
+  private markTex = new Map<string, THREE.SpriteMaterial>();
   private splatted = new Set<number>();
   private gibs: Gib[] = [];
   private readonly hover: THREE.Mesh;
@@ -123,6 +128,7 @@ export class GameView {
     this.squirrelMeshes.clear();
     this.trapMeshes.clear();
     this.stoneMeshes.clear();
+    this.marks.clear();
     this.splatted.clear();
     this.gibs = [];
     this.buildLevel();
@@ -269,6 +275,7 @@ export class GameView {
       this.dyn.add(g);
       this.squirrelMeshes.set(s.id, g);
     }
+    this.drawMark(s);
     if (s.state === 'dead') {
       if (!this.splatted.has(s.id)) { this.splatted.add(s.id); this.splat(s); }
       g.visible = false;
@@ -282,6 +289,40 @@ export class GameView {
     g.rotation.z = s.state === 'climb' ? s.dir * Math.PI / 2 * 0.9 : s.state === 'air' ? Math.max(-0.6, Math.min(0.6, -s.vy / 900)) * s.dir : 0;
     const tail = g.getObjectByName('tail')!;
     tail.rotation.z = -0.35 + Math.sin((performance.now() / 1000) * 9 + s.id) * 0.18;
+  }
+
+  /**
+   * Pillar 1 made visible: a squirrel that knows a trap kind carries "!" over its head, one "!" per
+   * level of its deepest knowledge, in the colour of that trap. It pops up big when it has just
+   * learned something, so the player sees who saw what (and whom to drop a rock on).
+   */
+  private drawMark(s: Squirrel): void {
+    let sp = this.marks.get(s.id);
+    const level = Math.max(...s.knows);
+    if (s.state === 'dead' || s.state === 'safe' || level === 0) { if (sp) sp.visible = false; return; }
+    const kind = s.knows.indexOf(level);
+    const text = '!'.repeat(Math.min(3, level));
+    const key = `${kind}:${text}`;
+    let mat = this.markTex.get(key);
+    if (!mat) {
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const g = cv.getContext('2d')!;
+      g.font = 'bold 96px system-ui';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 10; g.strokeStyle = '#000a';
+      g.fillStyle = MARK_COLOURS[kind];
+      g.strokeText(text, 64, 68); g.fillText(text, 64, 68);
+      mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false });
+      this.markTex.set(key, mat);
+    }
+    if (!sp) { sp = new THREE.Sprite(mat); sp.renderOrder = 10; this.dyn.add(sp); this.marks.set(s.id, sp); }
+    sp.material = mat;
+    sp.visible = true;
+    const since = s.learnStep < 0 ? 1e9 : this.world.step - s.learnStep;
+    const pop = since < 40 ? 1 + (1 - since / 40) * 1.2 : 1;
+    sp.scale.setScalar((tune('markSize') / 100) * 0.32 * pop);
+    sp.position.set(this.toX(s.x), this.toY(s.y) + 0.42 * (tune('squirrelSize') / 100) + 0.1 * pop, 0.1);
   }
 
   /** Cartoon gore: a burst of red bits and fur, then a stain that stays. Presentation only. */
@@ -409,6 +450,11 @@ export class GameView {
     }
   }
 
+  private memoryText(lang: 'no' | 'en'): string {
+    const parts = this.world.memory.map((lvl, k) => (lvl ? `${TOOL_NAMES[(k + 1) as Tool][lang === 'no' ? 0 : 1]} ${'!'.repeat(Math.min(3, lvl))}${lvl > 3 ? lvl : ''}` : '')).filter(Boolean);
+    return parts.length ? parts.join(' · ') : lang === 'no' ? 'ingenting ennå' : 'nothing yet';
+  }
+
   private drawHud(): void {
     const w = this.world;
     const total = RULES.waves * RULES.perWave;
@@ -421,6 +467,7 @@ export class GameView {
       tools,
       L(`Feller igjen: ${w.budget}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
         `Traps left: ${w.budget}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
+      L(`Flokken vet: ${this.memoryText('no')}`, `The scurry knows: ${this.memoryText('en')}`),
       L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
       L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–4: verktøy · mellomrom: slipp dem løs · R: på nytt · F2: justering',

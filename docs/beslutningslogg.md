@@ -21,6 +21,13 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** En ren Lemmings-variant. Nemesis-aktig oppbygning av enkeltfiender (mulig patentproblem, og mer komplekst enn vi trenger).
 **Konsekvens:** Input (mus eller ikke) og spillerens form (gudehånd eller figur) er fortsatt åpne og avklares før første prototype.
 
+## B-004 · Første gråboks-prototype: flokk, tre feller, stein og læring (02.12.2026)
+**Valg:** Én bane (grop og avsats), 3 bølger à 10 ekorn som går, faller og klatrer; fall over 5,5 ruter dreper. Seks feller per runde: spikergrop, slagfelle (lades opp igjen på 2 s) og vippe (kaster). Stein på høyreklikk med 3 s pause. 20 s forberedelse (mellomrom slipper dem løs tidligere). Poeng: 100 per drap, 150 per kombo, 1000 hvis ingen slipper unna. **Input: mus** (Morten valgte), hjul eller 1–4 velger verktøy.
+**Læring (pilar 1):** Et ekorn nær en felledød lærer felletypen, ett nivå dypere enn offeret kunne. Nivå n = hopper over en rad på n like feller. Flokken får kunnskapen først når et ekorn som vet slipper unna; da fødes alle nye med den. Fall og stein lærer ingenting. Ekorn som vet har «!» over hodet (ett per nivå, farge etter felle); HUD viser hva flokken vet.
+**Hvorfor:** Minste bane som tester kjerneløkka og om læringen er lesbar og morsom. Uten læring drepte én spikergrop alle 30; med læring gir samme felle stadig mindre (1 spiker: 4 drept, 6 på rad: 20), mens varierte oppsett kan ta alle 30.
+**Valgt bort:** Læring per felle (ikke per type), og at følgere aper etter lederen (sterkt, men mindre lesbart). Begge kan prøves senere.
+**Konsekvens:** TAPE_RULES 3, nye forventede hasher. Kjent svakhet: et ekorn som lander i en slagfelle rett etter et hopp teller som «visste bedre», så slagfella læres raskt.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
