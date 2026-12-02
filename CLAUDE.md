@@ -1,0 +1,29 @@
+# Rules for Claude in this repo
+
+Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHITECTURE.md` before proposing anything. Follow the design pillars and earlier decisions unless we change them on purpose.
+
+## Language
+- Chat with Morten in Norwegian. Story and worldbuilding talk in English.
+- Code, code comments and ARCHITECTURE.md in English. GDD, beslutningslogg and backlog in Norwegian.
+- Player-facing text always through `L('norsk', 'English')`; the English must read naturally.
+
+## Code rules
+- Game code reads actions (`src/input/actions.ts`), never keys or buttons. Whether the mouse is used is an open question (see `docs/beslutningslogg.md`); if it comes in, it goes through actions too.
+- `src/core` is the simulation: no three.js, no DOM, no `Math.random()`, no `Math.sin/cos/atan2/exp/pow/hypot` (use `M` from `dmath.ts`), no wall-clock time. Randomness via `nextRandom(world)`. The simulation only sees packed inputs.
+- Presentation may use its own random and native maths, but never writes to the world.
+- New look/feel values go in the F2 panel (`src/debug/tuning.ts`) from the first draft, so Morten can judge them on his own screen. His picks become the defaults.
+- localStorage keys start with `STORAGE` from `src/config.ts`.
+
+## Versions and decisions
+- Every version Morten tests gets a new `## B-NNN` entry in `docs/beslutningslogg.md`; the build shows "B-NNN · dd.mm hh:mm" on screen. Always tell Morten the exact version string.
+- A change that alters the simulation on purpose: bump `TAPE_RULES` in `src/core/tape.ts` and rewrite `tools/determinism/expected.json` with `--write`, and say so in the B-entry.
+
+## Checks before merging to main
+`npm run build`, then `npm run check -- chromium`, `-- firefox`, `-- webkit`. Long runs go on Morten's PC. GitHub Actions is not used unless Morten says so.
+
+## Branches
+One main line (`main`). At most one test branch at a time. Talk to Morten about B-numbers, never branch names.
+
+## 3D
+- three.js draws everything (`src/view`). The simulation stays 2D: x along the level, y up/down. Depth (z) is presentation only.
+- Grey boxes first. Models come from Blender as glTF (`.glb`) later, once the grey box is fun. Blender renders always on the RTX 4090 (see `oppskrift.md`).

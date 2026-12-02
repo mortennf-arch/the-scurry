@@ -1,0 +1,65 @@
+import { STORAGE } from '../config';
+import { L } from '../i18n';
+
+// The F2 panel: sliders the tester moves while playing, saved per browser. This is how look and
+// feel get decided: drafts go in as slider values, the tester picks on their own screen, and the
+// picked numbers become the new defaults in code. Keep sliders to presentation (colours, sizes,
+// effects); a slider that changes game rules makes replays disagree.
+//
+// Add a slider: one line in SLIDERS, then read it with tune('id') where it is drawn.
+
+interface Slider { id: string; no: string; en: string; min: number; max: number; step: number; def: number }
+
+const SLIDERS: Slider[] = [
+  { id: 'bodySize', no: 'Størrelse på kroppen', en: 'Body size', min: 6, max: 40, step: 1, def: 16 },
+  { id: 'sparkSize', no: 'Gnister', en: 'Sparks', min: 0, max: 10, step: 0.5, def: 3 },
+  { id: 'bgLight', no: 'Lys i bakgrunnen (%)', en: 'Background light (%)', min: 0, max: 100, step: 1, def: 12 },
+  { id: 'camFov', no: 'Kamera: synsvinkel (°)', en: 'Camera: field of view (°)', min: 15, max: 75, step: 1, def: 40 },
+  { id: 'camHeight', no: 'Kamera: høyde', en: 'Camera: height', min: 0, max: 80, step: 1, def: 28 },
+  { id: 'camDist', no: 'Kamera: avstand', en: 'Camera: distance', min: 60, max: 400, step: 5, def: 190 },
+];
+
+const KEY = `${STORAGE}.tuning.v1`;
+const values: Record<string, number> = load();
+
+function load(): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; }
+}
+
+function save(): void {
+  try { localStorage.setItem(KEY, JSON.stringify(values)); } catch { /* private window: values live until reload */ }
+}
+
+export function tune(id: string): number {
+  const s = SLIDERS.find((x) => x.id === id);
+  if (!s) throw new Error(`no slider ${id}`);
+  return values[id] ?? s.def;
+}
+
+let panel: HTMLDivElement | null = null;
+
+export function toggleTuning(): void {
+  if (panel) { panel.remove(); panel = null; return; }
+  panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;top:12px;right:12px;width:300px;padding:12px;background:#151924ee;color:#dde3ee;font:13px system-ui;border-radius:8px;z-index:10';
+  panel.innerHTML = `<b>F2 · ${L('Justering', 'Tuning')}</b>`;
+  for (const s of SLIDERS) {
+    const row = document.createElement('label');
+    row.style.cssText = 'display:block;margin-top:10px';
+    const out = document.createElement('span');
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'range', min: s.min, max: s.max, step: s.step, value: String(tune(s.id)) });
+    input.style.width = '100%';
+    const show = () => (out.textContent = ` ${tune(s.id)}${values[s.id] === undefined ? '' : ' *'}`);
+    input.oninput = () => { values[s.id] = Number(input.value); save(); show(); };
+    row.append(L(s.no, s.en), out, input);
+    show();
+    panel.append(row);
+  }
+  const reset = document.createElement('button');
+  reset.textContent = L('Tilbake til standard', 'Reset to defaults');
+  reset.style.marginTop = '12px';
+  reset.onclick = () => { for (const k of Object.keys(values)) delete values[k]; save(); toggleTuning(); toggleTuning(); };
+  panel.append(reset);
+  document.body.append(panel);
+}

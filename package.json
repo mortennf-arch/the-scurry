@@ -1,0 +1,21 @@
+{
+  "name": "the-scurry",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node tools/build.mjs",
+    "check": "node tools/determinism/check.cjs",
+    "setup:tools": "npm i --no-save playwright && npx playwright install chromium firefox webkit"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vite-plugin-singlefile": "2.0.3"
+  }
+}
