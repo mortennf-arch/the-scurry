@@ -18,7 +18,7 @@ const { ROOT, startVite } = require('../lib/env.cjs');
 const HERE = __dirname;
 const PORT = 5198;
 const EVERY = 300;
-const SYNTHETIC = [{ id: 'synthetic-1p', seed: 1, players: 1, steps: 3600 }, { id: 'synthetic-2p', seed: 2, players: 2, steps: 3600 }];
+const SYNTHETIC = [{ id: 'synthetic-a', seed: 1, players: 1, steps: 7200 }, { id: 'synthetic-b', seed: 2, players: 1, steps: 7200 }];
 
 async function main() {
   const args = process.argv.slice(2);

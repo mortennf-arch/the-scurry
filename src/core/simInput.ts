@@ -1,25 +1,26 @@
-import type { ActionState } from '../input/actions';
-
 // What one player tells the simulation in one step, packed into one integer. The simulation only
-// ever sees this packed form, never the raw device values: an analog stick reads 0.73 on one
-// machine and 0.7300001 on another, but both pack to the same number. That is what makes replays
-// and (later) network play exact. Bits: moveX 8, moveY 8, then one bit per held button.
+// ever sees this packed form, never mouse pixels: the view turns the pointer into a level cell,
+// and that cell is what goes in. Same cells in, same game out, on every screen size.
+// Bits: command 3, cell x 7, cell y 6.
 
-export interface SimInput { moveX: number; moveY: number; a: boolean; b: boolean }
+export const Cmd = {
+  None: 0,
+  PlaceSpikes: 1,
+  PlaceSnap: 2,
+  PlaceSeesaw: 3,
+  DropStone: 4,
+  Release: 5, // end the preparation early and let the scurry go
+} as const;
+export type Cmd = (typeof Cmd)[keyof typeof Cmd];
 
-const q = (v: number) => Math.max(-127, Math.min(127, Math.round(v * 127))) + 127; // 0..254
+export interface SimInput { cmd: Cmd; cx: number; cy: number }
 
-export const NO_INPUT = pack({ moveX: 0, moveY: 0, a: false, b: false });
+export const NO_INPUT = 0;
 
-export function pack(s: Pick<ActionState, 'moveX' | 'moveY' | 'a' | 'b'>): number {
-  return q(s.moveX) | (q(s.moveY) << 8) | (s.a ? 1 << 16 : 0) | (s.b ? 1 << 17 : 0);
+export function pack(s: SimInput): number {
+  return (s.cmd & 7) | ((s.cx & 127) << 3) | ((s.cy & 63) << 10);
 }
 
 export function unpack(n: number): SimInput {
-  return {
-    moveX: ((n & 0xff) - 127) / 127,
-    moveY: (((n >> 8) & 0xff) - 127) / 127,
-    a: (n & (1 << 16)) !== 0,
-    b: (n & (1 << 17)) !== 0,
-  };
+  return { cmd: (n & 7) as Cmd, cx: (n >> 3) & 127, cy: (n >> 10) & 63 };
 }

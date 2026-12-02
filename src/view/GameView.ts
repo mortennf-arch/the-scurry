@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { SIM_DT } from '../config';
-import { RULES, createWorld, stepWorld, type World } from '../core/world';
+import { Cause, RULES, TrapKind, canDropStone, canPlace, createWorld, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
 import { TapeRecorder } from '../core/tape';
-import { pack } from '../core/simInput';
+import { Cmd, NO_INPUT, pack } from '../core/simInput';
 import { stateHash } from '../core/stateHash';
 import { toggleTuning, tune } from '../debug/tuning';
 import { InputManager } from '../input/inputManager';
@@ -10,32 +10,67 @@ import { L } from '../i18n';
 import { BUILD } from '../version';
 
 // Presentation: polls input, advances the simulation in fixed steps, draws the world in 3D with
-// three.js. The simulation is 2D (x to the right, y down, in sim units); the view maps it onto a
-// plane facing a side-on perspective camera, so the game plays as a side-scroller but looks 3D.
-// The grey boxes below are placeholders; this file is where the game's look starts.
+// three.js. The simulation is 2D (x to the right, y down, in sim units); the view maps it onto the
+// plane z = 0 facing a side-on perspective camera, so the game plays as a side-scroller but looks
+// 3D. Everything here is grey-box: boxes and cones until the game is fun, then Blender models.
+// The view never writes to the world; effects (blood, debris) use their own Math.random.
 
-const MAX_STEPS_PER_FRAME = 5; // after a long stall, catch up a little instead of freezing
-const UNIT = 1 / 100; // sim units -> metres in the 3D scene
+const MAX_STEPS_PER_FRAME = 5;
+const UNIT = 1 / 100; // sim units -> metres
+const C = RULES.cell;
 
-/** Sim position -> 3D position on the play plane (z = 0). */
-const toX = (x: number) => (x - RULES.width / 2) * UNIT;
-const toY = (y: number) => (RULES.floor - y) * UNIT;
+type Tool = 1 | 2 | 3 | 4; // spikes, snap trap, seesaw, stone
+const TOOL_NAMES: Record<Tool, [string, string]> = {
+  1: ['Spikergrop', 'Spike pit'],
+  2: ['Slagfelle', 'Snap trap'],
+  3: ['Vippe', 'Seesaw'],
+  4: ['Stein', 'Rock'],
+};
+
+const COL = {
+  ground: 0x4a505c, top: 0x6f7d5a, back: 0x1c2029, squirrel: 0xc47a3c, belly: 0xe8c39a,
+  metal: 0x9aa3b0, wood: 0x8a6a48, stone: 0x7d7f86, blood: 0xb0182a, goal: 0x58d68d, ok: 0x58d68d, bad: 0xe05a5a,
+};
+
+interface Gib { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number }
 
 export class GameView {
-  private readonly input = new InputManager(1);
+  private readonly input: InputManager;
   private world!: World;
   private recorder!: TapeRecorder;
   private acc = 0;
   private last = performance.now();
+  private tool: Tool = 1;
+  private pending: number[] = [];
+  private hoverCell: { cx: number; cy: number } | null = null;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 200);
   private readonly hemi = new THREE.HemisphereLight(0xdde6ff, 0x30343c, 1);
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 2);
-  private readonly bodies: THREE.Mesh[] = [];
-  private readonly sparks: THREE.InstancedMesh;
+  private readonly sun = new THREE.DirectionalLight(0xfff2e0, 2.2);
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly playPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+  /** Things rebuilt on restart (level, traps, squirrels, effects). */
+  private dyn = new THREE.Group();
+  private squirrelMeshes = new Map<number, THREE.Group>();
+  private trapMeshes = new Map<number, THREE.Group>();
+  private stoneMeshes = new Map<number, THREE.Mesh>();
+  private splatted = new Set<number>();
+  private gibs: Gib[] = [];
+  private readonly hover: THREE.Mesh;
   private readonly hud = document.createElement('div');
+  private readonly banner = document.createElement('div');
+
+  private readonly mats = {
+    squirrel: new THREE.MeshStandardMaterial({ color: COL.squirrel, roughness: 0.8 }),
+    belly: new THREE.MeshStandardMaterial({ color: COL.belly, roughness: 0.8 }),
+    metal: new THREE.MeshStandardMaterial({ color: COL.metal, roughness: 0.35, metalness: 0.7 }),
+    wood: new THREE.MeshStandardMaterial({ color: COL.wood, roughness: 0.85 }),
+    stone: new THREE.MeshStandardMaterial({ color: COL.stone, roughness: 0.95, flatShading: true }),
+    blood: new THREE.MeshStandardMaterial({ color: COL.blood, roughness: 0.4 }),
+  };
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -43,52 +78,93 @@ export class GameView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.append(this.renderer.domElement);
+    this.input = new InputManager(this.renderer.domElement, 1);
 
     this.scene.add(this.hemi);
-    this.sun.position.set(-4, 10, 8);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -4 });
-    this.scene.add(this.sun);
+    Object.assign(this.sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -2, near: 0.5, far: 40 });
+    this.sun.shadow.bias = -0.0005;
+    this.scene.add(this.sun, this.sun.target);
+    this.scene.add(this.dyn);
 
-    // Ground: a deep slab under the play plane, so the side view shows depth.
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(RULES.width * UNIT + 4, 1, 6), new THREE.MeshStandardMaterial({ color: 0x3a4150, roughness: 0.9 }));
-    ground.position.set(0, -0.5 - 16 * UNIT, -1);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    const sparkGeo = new THREE.SphereGeometry(1, 8, 6);
-    this.sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffb347 }), 512);
-    this.sparks.frustumCulled = false;
-    this.scene.add(this.sparks);
+    this.hover = new THREE.Mesh(new THREE.BoxGeometry(C * UNIT, C * UNIT, C * UNIT), new THREE.MeshBasicMaterial({ color: COL.ok, transparent: true, opacity: 0.25, depthWrite: false }));
+    this.scene.add(this.hover);
 
     this.hud.className = 'hud';
-    Object.assign(this.hud.style, { left: '16px', top: '12px' });
+    Object.assign(this.hud.style, { left: '16px', top: '12px', lineHeight: '1.45' });
+    this.banner.className = 'hud';
+    Object.assign(this.banner.style, { left: '50%', top: '30%', transform: 'translateX(-50%)', fontSize: '34px', textAlign: 'center', fontWeight: '600' });
     const version = document.createElement('div');
     version.className = 'hud';
     Object.assign(version.style, { left: '12px', bottom: '10px', fontSize: '16px', color: '#7a8496' });
     // The version, always on screen, so the tester can see that the newest build is running.
     version.textContent = `${L('Versjon', 'Version')} ${BUILD}`;
-    host.append(this.hud, version);
+    host.append(this.hud, this.banner, version);
 
-    this.restart(1);
-    // Keys for the starter only: 1/2 players, F8 saves the tape (for tools/determinism/tapes).
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Digit1') this.restart(1);
-      if (e.code === 'Digit2') this.restart(2);
-      if (e.code === 'F8') { e.preventDefault(); this.saveTape(); }
-    });
+    window.addEventListener('keydown', (e) => { if (e.code === 'F8') { e.preventDefault(); this.saveTape(); } });
     window.addEventListener('resize', () => this.resize());
+    this.restart();
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
-  private restart(players: 1 | 2): void {
-    this.input.players = players;
+  // ---------- setup ----------
+
+  private restart(): void {
     const seed = 12345;
-    this.world = createWorld(seed, players);
-    this.recorder = new TapeRecorder(seed, players);
+    this.world = createWorld(seed, 1);
+    this.recorder = new TapeRecorder(seed, 1);
     this.acc = 0;
+    this.pending = [];
+    this.scene.remove(this.dyn);
+    this.dyn = new THREE.Group();
+    this.scene.add(this.dyn);
+    this.squirrelMeshes.clear();
+    this.trapMeshes.clear();
+    this.stoneMeshes.clear();
+    this.splatted.clear();
+    this.gibs = [];
+    this.buildLevel();
+  }
+
+  private toX(x: number): number { return (x - (this.world.cols * C) / 2) * UNIT; }
+  private toY(y: number): number { return (this.world.rows * C - y) * UNIT; }
+
+  private buildLevel(): void {
+    const w = this.world;
+    const depth = tune('groundDepth') / 10;
+    const cells: [number, number][] = [];
+    const tops: [number, number][] = [];
+    for (let cy = 0; cy < w.rows; cy++) for (let cx = 0; cx < w.cols; cx++) {
+      if (w.solid[cy * w.cols + cx] !== 1) continue;
+      cells.push([cx, cy]);
+      if (cy === 0 || w.solid[(cy - 1) * w.cols + cx] !== 1) tops.push([cx, cy]);
+    }
+    const s = C * UNIT;
+    const box = new THREE.InstancedMesh(new THREE.BoxGeometry(s, s, depth), new THREE.MeshStandardMaterial({ color: COL.ground, roughness: 0.95 }), cells.length);
+    const top = new THREE.InstancedMesh(new THREE.BoxGeometry(s, s * 0.18, depth + 0.02), new THREE.MeshStandardMaterial({ color: COL.top, roughness: 0.9 }), tops.length);
+    const m = new THREE.Matrix4();
+    cells.forEach(([cx, cy], i) => box.setMatrixAt(i, m.makeTranslation(this.toX(cx * C + C / 2), this.toY(cy * C + C / 2), -depth / 2 + 0.3)));
+    tops.forEach(([cx, cy], i) => top.setMatrixAt(i, m.makeTranslation(this.toX(cx * C + C / 2), this.toY(cy * C) - s * 0.09 + 0.005, -depth / 2 + 0.3)));
+    box.receiveShadow = top.receiveShadow = true;
+    box.castShadow = true;
+    this.dyn.add(box, top);
+
+    // A back wall far behind, so the side view has something to hold the light and shadows.
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), new THREE.MeshStandardMaterial({ color: COL.back, roughness: 1 }));
+    back.position.set(0, 10, -depth - 3);
+    back.receiveShadow = true;
+    this.dyn.add(back);
+
+    // Spawn: a hollow log the squirrels drop out of. Goal: a glowing doorway.
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 16, 1, true), this.mats.wood);
+    log.material.side = THREE.DoubleSide;
+    log.position.set(this.toX(w.spawn.x), this.toY(w.spawn.y) + 0.5, 0);
+    this.dyn.add(log);
+    const goal = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, s * 1.6, 0.3), new THREE.MeshStandardMaterial({ color: COL.goal, emissive: COL.goal, emissiveIntensity: 0.6 }));
+    goal.position.set(this.toX(w.goal.cx * C + C / 2), this.toY((w.goal.cy + 1) * C) + s * 0.8, -0.3);
+    this.dyn.add(goal);
   }
 
   private saveTape(): void {
@@ -106,15 +182,26 @@ export class GameView {
     this.camera.updateProjectionMatrix();
   }
 
+  // ---------- input and stepping ----------
+
   private frame(): void {
     const now = performance.now();
-    // Fixed step: the simulation always moves in steps of SIM_DT, however fast the screen refreshes.
     this.acc = Math.min(this.acc + (now - this.last) / 1000, SIM_DT * MAX_STEPS_PER_FRAME);
     this.last = now;
+    this.placeCamera();
     while (this.acc >= SIM_DT) {
-      const actions = this.input.poll();
-      if (actions.some((a) => a.debug)) toggleTuning();
-      const inputs = actions.map(pack);
+      const [a] = this.input.poll();
+      if (a.debug) toggleTuning();
+      if (a.restart) { this.restart(); return; }
+      if (a.tool) this.tool = a.tool as Tool;
+      if (a.toolCycle) this.tool = ((((this.tool - 1 + a.toolCycle) % 4) + 4) % 4 + 1) as Tool;
+      this.hoverCell = this.pointerCell(a.pointerX, a.pointerY);
+      const cell = this.hoverCell;
+      if (a.accept && this.world.phase === 'prep') this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0 }));
+      if (cell && a.stone) this.pending.push(pack({ cmd: Cmd.DropStone, ...cell }));
+      if (cell && a.use) this.pending.push(pack({ cmd: this.tool === 4 ? Cmd.DropStone : (this.tool as Cmd), ...cell }));
+      // One command per step, in order; a double click lands on two steps.
+      const inputs = [this.pending.shift() ?? NO_INPUT];
       this.recorder.push(inputs);
       stepWorld(this.world, inputs);
       this.acc -= SIM_DT;
@@ -122,54 +209,235 @@ export class GameView {
     this.draw();
   }
 
-  private draw(): void {
-    const light = tune('bgLight') / 100;
-    const shade = 0.04 + light * 0.25;
-    this.scene.background = new THREE.Color().setRGB(shade, shade, shade * 1.08, THREE.SRGBColorSpace);
-    this.hemi.intensity = 0.4 + light * 1.6;
+  /** Pointer (-1..1 over the canvas) -> the level cell under it on the play plane. */
+  private pointerCell(px: number, py: number): { cx: number; cy: number } | null {
+    if (Number.isNaN(px)) return null;
+    this.raycaster.setFromCamera(new THREE.Vector2(px, py), this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.playPlane, new THREE.Vector3());
+    if (!hit) return null;
+    const x = hit.x / UNIT + (this.world.cols * C) / 2;
+    const y = this.world.rows * C - hit.y / UNIT;
+    const cx = Math.floor(x / C), cy = Math.floor(y / C);
+    if (cx < 0 || cx >= this.world.cols || cy < 0 || cy >= this.world.rows) return null;
+    return { cx, cy };
+  }
 
-    // Side camera: fixed height and distance, field of view from the F2 panel.
+  private placeCamera(): void {
     this.camera.fov = tune('camFov');
     this.camera.position.set(0, tune('camHeight') / 10, tune('camDist') / 10);
-    this.camera.lookAt(0, 2.4, 0);
+    this.camera.lookAt(0, tune('camLook') / 10, 0);
     this.camera.updateProjectionMatrix();
+    this.sun.position.set(-6, 14, 9);
+    this.sun.target.position.set(0, 2, 0);
+  }
 
-    const size = tune('bodySize') * UNIT;
-    const colours = [0x6ec6ff, 0xff7a90];
-    this.world.players.forEach((p, i) => {
-      let m = this.bodies[i];
-      if (!m) {
-        m = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.3, 4), new THREE.MeshStandardMaterial({ color: colours[i], roughness: 0.5 }));
-        m.castShadow = true;
-        this.scene.add(m);
-        this.bodies[i] = m;
-      }
-      m.visible = true;
-      m.position.set(toX(p.x), toY(p.y), 0);
-      m.scale.setScalar(size);
-      // The cone points up (+y); the sim angle is measured with y down, so it is negated here.
-      m.rotation.set(0, 0, -p.angle - Math.PI / 2);
-    });
-    for (let i = this.world.players.length; i < this.bodies.length; i++) this.bodies[i].visible = false;
+  // ---------- drawing ----------
 
-    const tmp = new THREE.Object3D();
-    const n = Math.min(this.world.sparks.length, this.sparks.count);
-    for (let i = 0; i < n; i++) {
-      const s = this.world.sparks[i];
-      tmp.position.set(toX(s.x), toY(s.y), 0);
-      tmp.scale.setScalar(((tune('sparkSize') * s.life) / 20) * UNIT);
-      tmp.updateMatrix();
-      this.sparks.setMatrixAt(i, tmp.matrix);
-    }
-    this.sparks.count = n;
-    this.sparks.instanceMatrix.needsUpdate = true;
+  private draw(): void {
+    const w = this.world;
+    const light = tune('light') / 100;
+    this.scene.background = new THREE.Color().setRGB(0.05 + light * 0.2, 0.06 + light * 0.22, 0.08 + light * 0.25, THREE.SRGBColorSpace);
+    this.hemi.intensity = 0.3 + light * 1.4;
+    this.sun.intensity = 0.8 + light * 2.5;
+
+    for (const s of w.squirrels) this.drawSquirrel(s);
+    for (const t of w.traps) this.drawTrap(t);
+    this.drawStones();
+    this.drawGibs();
+    this.drawHover();
 
     this.renderer.render(this.scene, this.camera);
+    this.drawHud();
+  }
 
-    this.hud.textContent = [
-      L('Grå boks-startmal. Piltaster/WASD eller kontroller, mellomrom/A gir gass.', 'Grey-box starter. Arrows/WASD or gamepad, space/A thrusts.'),
-      L(`1 / 2: antall spillere · F2: justering · F8: lagre tape · steg ${this.world.step} · ${stateHash(this.world).slice(0, 8)}`,
-        `1 / 2: players · F2: tuning · F8: save tape · step ${this.world.step} · ${stateHash(this.world).slice(0, 8)}`),
-    ].join('\n');
+  private drawSquirrel(s: Squirrel): void {
+    let g = this.squirrelMeshes.get(s.id);
+    if (!g) {
+      g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.16), this.mats.squirrel);
+      body.position.y = 0.1;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.12), this.mats.squirrel);
+      head.position.set(0.14, 0.18, 0);
+      const belly = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.12), this.mats.belly);
+      belly.position.set(0.02, 0.04, 0);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.26, 0.12), this.mats.squirrel);
+      tail.position.set(-0.15, 0.24, 0);
+      tail.rotation.z = -0.35;
+      tail.name = 'tail';
+      for (const m of [body, head, belly, tail]) m.castShadow = true;
+      g.add(body, head, belly, tail);
+      this.dyn.add(g);
+      this.squirrelMeshes.set(s.id, g);
+    }
+    if (s.state === 'dead') {
+      if (!this.splatted.has(s.id)) { this.splatted.add(s.id); this.splat(s); }
+      g.visible = false;
+      return;
+    }
+    if (s.state === 'safe') { g.visible = false; return; }
+    const size = tune('squirrelSize') / 100;
+    g.visible = true;
+    g.scale.set(s.dir * size, size, size);
+    g.position.set(this.toX(s.x), this.toY(s.y), 0);
+    g.rotation.z = s.state === 'climb' ? s.dir * Math.PI / 2 * 0.9 : s.state === 'air' ? Math.max(-0.6, Math.min(0.6, -s.vy / 900)) * s.dir : 0;
+    const tail = g.getObjectByName('tail')!;
+    tail.rotation.z = -0.35 + Math.sin((performance.now() / 1000) * 9 + s.id) * 0.18;
+  }
+
+  /** Cartoon gore: a burst of red bits and fur, then a stain that stays. Presentation only. */
+  private splat(s: Squirrel): void {
+    const n = Math.round(tune('gore') * 8);
+    if (n === 0) return;
+    const x = this.toX(s.x), y = this.toY(s.y) + 0.1;
+    const up = s.cause === Cause.Stone ? 0.5 : s.cause === Cause.Fall ? 1.2 : 2.2;
+    for (let i = 0; i < n; i++) {
+      const fur = i % 3 === 0;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), fur ? this.mats.squirrel : this.mats.blood);
+      m.position.set(x, y, 0);
+      m.castShadow = true;
+      this.dyn.add(m);
+      this.gibs.push({ mesh: m, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2 + up, vz: (Math.random() - 0.5) * 2, life: 2 + Math.random() });
+    }
+    const stain = new THREE.Mesh(new THREE.CircleGeometry(0.12 + Math.random() * 0.1 * tune('gore'), 14), this.mats.blood);
+    stain.rotation.x = -Math.PI / 2;
+    stain.position.set(x + (Math.random() - 0.5) * 0.1, this.toY(s.y) + 0.004 + Math.random() * 0.002, (Math.random() - 0.5) * 0.4);
+    this.dyn.add(stain);
+  }
+
+  private drawGibs(): void {
+    const dt = 1 / 60;
+    for (const g of this.gibs) {
+      g.vy -= 9.8 * dt;
+      g.mesh.position.x += g.vx * dt;
+      g.mesh.position.y += g.vy * dt;
+      g.mesh.position.z += g.vz * dt;
+      g.mesh.rotation.x += g.vx * dt * 4;
+      // Bits land on whatever ground is below them in the level.
+      const sx = g.mesh.position.x / UNIT + (this.world.cols * C) / 2;
+      let floor = -10;
+      for (let cy = 0; cy < this.world.rows; cy++) {
+        const cx = Math.floor(sx / C);
+        if (cx >= 0 && cx < this.world.cols && this.world.solid[cy * this.world.cols + cx] === 1) { floor = this.toY(cy * C); break; }
+      }
+      if (g.mesh.position.y < floor + 0.025 && g.vy < 0) { g.mesh.position.y = floor + 0.025; g.vy *= -0.25; g.vx *= 0.5; g.vz *= 0.5; }
+      g.life -= dt;
+    }
+    // Bits stay on the ground for a while, then go.
+    for (const g of this.gibs) if (g.life < -6) this.dyn.remove(g.mesh);
+    this.gibs = this.gibs.filter((g) => g.life >= -6);
+  }
+
+  private drawTrap(t: Trap): void {
+    let g = this.trapMeshes.get(t.id);
+    const s = C * UNIT;
+    if (!g) {
+      g = new THREE.Group();
+      if (t.kind === TrapKind.Spikes) {
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) {
+          const sp = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.22, 6), this.mats.metal);
+          sp.position.set(-0.15 + i * 0.1, 0.11, -0.08 + k * 0.16);
+          sp.castShadow = true;
+          g.add(sp);
+        }
+      } else if (t.kind === TrapKind.Snap) {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, 0.04, 0.3), this.mats.wood);
+        base.position.y = 0.02;
+        const jawA = new THREE.Mesh(new THREE.BoxGeometry(s * 0.45, 0.03, 0.28), this.mats.metal);
+        const jawB = jawA.clone();
+        const pa = new THREE.Group(); pa.position.set(-s * 0.45, 0.05, 0); jawA.position.x = s * 0.225; pa.add(jawA); pa.name = 'a';
+        const pb = new THREE.Group(); pb.position.set(s * 0.45, 0.05, 0); jawB.position.x = -s * 0.225; pb.add(jawB); pb.name = 'b';
+        for (const m of [base, jawA, jawB]) m.castShadow = true;
+        g.add(base, pa, pb);
+      } else {
+        const pivot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 3), this.mats.wood);
+        pivot.position.y = 0.06;
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(s * 1.1, 0.04, 0.22), this.mats.wood);
+        const pp = new THREE.Group(); pp.position.y = 0.13; pp.add(plank); pp.name = 'plank';
+        for (const m of [pivot, plank]) m.castShadow = true;
+        g.add(pivot, pp);
+      }
+      g.position.set(this.toX(t.cx * C + C / 2), this.toY((t.cy + 1) * C), 0);
+      this.dyn.add(g);
+      this.trapMeshes.set(t.id, g);
+    }
+    const since = t.firedStep < 0 ? 1e9 : this.world.step - t.firedStep;
+    if (t.kind === TrapKind.Snap) {
+      // Open flat when armed, jaws up and shut when sprung, then slowly open as it reloads.
+      const shut = t.reload > 0 ? Math.min(1, t.reload / 30) : 0;
+      g.getObjectByName('a')!.rotation.z = shut * 1.45;
+      g.getObjectByName('b')!.rotation.z = -shut * 1.45;
+    } else if (t.kind === TrapKind.Seesaw) {
+      const k = since < 30 ? Math.sin((since / 30) * Math.PI) : 0;
+      g.getObjectByName('plank')!.rotation.z = -0.25 + k * 0.7;
+    }
+  }
+
+  private drawStones(): void {
+    const alive = new Set<number>();
+    for (const st of this.world.stones) {
+      alive.add(st.id);
+      let m = this.stoneMeshes.get(st.id);
+      if (!m) {
+        m = new THREE.Mesh(new THREE.DodecahedronGeometry(RULES.stoneRadius * UNIT * 1.1, 0), this.mats.stone);
+        m.castShadow = true;
+        this.dyn.add(m);
+        this.stoneMeshes.set(st.id, m);
+      }
+      m.position.set(this.toX(st.x), this.toY(st.y), 0);
+      m.rotation.set(st.y * 0.01, 0, st.y * 0.013);
+      if (st.resting > RULES.stoneLife - 20) m.scale.setScalar((RULES.stoneLife - st.resting) / 20);
+    }
+    for (const [id, m] of this.stoneMeshes) if (!alive.has(id)) { this.dyn.remove(m); this.stoneMeshes.delete(id); }
+  }
+
+  private drawHover(): void {
+    const c = this.hoverCell;
+    const m = this.hover.material as THREE.MeshBasicMaterial;
+    if (!c || this.world.phase === 'done') { this.hover.visible = false; return; }
+    this.hover.visible = true;
+    const isStone = this.tool === 4;
+    if (isStone) {
+      this.hover.scale.set(0.5, this.world.rows, 0.5);
+      this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY((this.world.rows * C) / 2), 0);
+      m.color.setHex(canDropStone(this.world) ? COL.ok : COL.bad);
+      m.opacity = 0.12;
+    } else {
+      this.hover.scale.set(1, 1, 1);
+      this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY(c.cy * C + C / 2), 0);
+      m.color.setHex(canPlace(this.world, c.cx, c.cy) ? COL.ok : COL.bad);
+      m.opacity = 0.28;
+    }
+  }
+
+  private drawHud(): void {
+    const w = this.world;
+    const total = RULES.waves * RULES.perWave;
+    const tools = ([1, 2, 3, 4] as Tool[]).map((t) => {
+      const name = L(...TOOL_NAMES[t]);
+      return t === this.tool ? `[${t} ${name}]` : ` ${t} ${name} `;
+    }).join('  ');
+    const stoneLeft = Math.max(0, w.stoneReady - w.step);
+    const lines = [
+      tools,
+      L(`Feller igjen: ${w.budget}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
+        `Traps left: ${w.budget}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
+      L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
+        `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
+      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–4: verktøy · mellomrom: slipp dem løs · R: på nytt · F2: justering',
+        'Left click: use · right click: rock · wheel/1–4: tool · space: release them · R: restart · F2: tuning'),
+      `${L('steg', 'step')} ${w.step} · ${stateHash(w).slice(0, 8)}`,
+    ];
+    this.hud.textContent = lines.join('\n');
+    if (w.phase === 'prep') {
+      const left = Math.ceil((RULES.prepSteps - w.step) / 60);
+      this.banner.textContent = L(`Gjør klar fellene · ${left}`, `Set your traps · ${left}`);
+    } else if (w.phase === 'done') {
+      this.banner.textContent = w.escaped === 0
+        ? L(`Ingen slapp unna!  ${score(w)} poeng`, `None escaped!  ${score(w)} points`)
+        : L(`${w.escaped} slapp unna · ${score(w)} poeng · R for ny runde`, `${w.escaped} escaped · ${score(w)} points · R to play again`);
+    } else {
+      const wave = Math.floor(w.runStep / RULES.waveEvery);
+      this.banner.textContent = wave < RULES.waves && w.runStep % RULES.waveEvery < 90 ? L(`Bølge ${wave + 1}`, `Wave ${wave + 1}`) : '';
+    }
   }
 }
