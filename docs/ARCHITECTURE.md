@@ -29,7 +29,7 @@ Version 0.2 – 04.12.2026. Living document in English; update it when the struc
 
 ## Level, layers and movement (B-005)
 - `World.cells` holds one value per (layer, row, column): air, solid, or crossing (air a squirrel may change layer from). All reads go through `cellAt` / `solidAt` / `standable`. Level data: `src/data/level1.ts`, one string grid per layer.
-- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-008) replaces it.
+- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-009) replaces it.
 - Traps and stones belong to one layer. Witnessing counts a layer apart as `RULES.layerReach` sim units.
 - Planned next (see the architecture doc of 04.12 and backlog): materials and digging, a route map the flock chooses on and the player sees, abilities that open moves, and traps as data with tags.
 

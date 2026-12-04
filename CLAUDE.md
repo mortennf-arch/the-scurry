@@ -5,7 +5,8 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 ## Language
 - Chat with Morten in Norwegian. Story and worldbuilding talk in English.
 - Code, code comments and ARCHITECTURE.md in English. GDD, beslutningslogg and backlog in Norwegian.
-- Player-facing text always through `L('norsk', 'English')`; the English must read naturally.
+- Player-facing text always through `L('norsk', 'English')`; the English must read naturally. The game runs in English (B-007); `#no` switches to Norwegian.
+- When talking to Morten (in Norwegian), name things in the game by their English in-game names (Spike pit, Rock, Snap trap, layer names, etc.).
 
 ## Code rules
 - Game code reads actions (`src/input/actions.ts`), never keys or buttons. The mouse is the main input (B-004); it goes through actions too (`src/input/mouse.ts`), and the sim only sees a command plus a level cell.

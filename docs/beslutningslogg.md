@@ -40,6 +40,11 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** Gjennomsiktighet på lag foran siktet (forstyrret). Fritt kamera rundt hele brettet (dreiingen er begrenset, standard 50°, så brettet alltid leses fra siden).
 **Konsekvens:** TAPE_RULES 5 (brettet er endret), nye forventede hasher. Nye F2-glidere: lagenes tykkelse og største dreiing; avstand mellom lag økt til 1,5 m.
 
+## B-007 · Spillet på engelsk (04.12.2026)
+**Valg:** Spillet kjører på engelsk uansett nettleserspråk; `#no` i adressen gir norsk. All tekst går fortsatt gjennom `L('norsk', 'English')`. Claude omtaler ting i spillet med de engelske navnene (Spike pit, Rock osv.), men vi snakker fortsatt norsk sammen.
+**Hvorfor:** Morten vil ha spillet på engelsk, og at vi bruker de samme navnene som står på skjermen.
+**Valgt bort:** Å fjerne norsken helt (den koster lite å beholde og kan bli nyttig senere).
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
