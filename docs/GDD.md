@@ -105,6 +105,41 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Grep utenfor treet, alltid tilgjengelig: slippe stein, lokkenøtter, fugleskremsel.
 - Foreslått start: **Mekanisk + Veiarbeid** (drep + form brettet), siden graving er trinn 1.
 
+**Flokkens side (utkast).** Hver ekorntype har en rolle som kan leses på silhuetten (pilar 3), og hver gir spilleren et valg om hvem som skal tas først.
+
+| Type | Rolle | Svakhet / mulighet for spilleren |
+|---|---|---|
+| Vanlige ekorn | Flokken; følger de andre | – |
+| Speider | Går først og alene, finner kamuflasje | Drep speideren, så er flokken blind |
+| Varsler | Skriker ved feller, de nærmeste stopper eller snur | Må tas stille, først |
+| Strongman | Løfter og kaster: holder kubber oppe, løfter murer, kaster små ekorn over kløfter | Forfengelig, stopper for å vise musklene; tung, så broer og is gir etter |
+| Oppfinner | Bygger motsvar ute på brettet (broer, stiger, katapulter) | Drep den før brua står ferdig |
+| Bærer | Har med nøtter | Død bærer = færre motsvar neste brett |
+| Forteller | Rømling fra forrige brett som sprer ryktet | Drep den, så dør ryktet. En rolle i flokken, ikke et personlig minne om spilleren (Nemesis-patentet) |
+
+- **Ingen ekornunger** (Morten 04.12): slapstick-død av unger blir fort ekkelt og bryter med tonen.
+- Flokken blir **sivilisert i løpet av en run**: ville ekorn på brett 1, komité, uniformer og «Forsiktig: sag»-skilt på brett 4.
+
+**Flokk-personligheter (utkast).** En personlighet styrer hvilke motsvar og typer flokken velger, pluss noen egne triks. Mest vekting, så billigere enn nye feller. Et speil er **godt mot** grenen sin, aldri immunt.
+
+| Personlighet | Speiler | Kjennetegn | Svakhet |
+|---|---|---|---|
+| The Engineers | Mekanisk | jetpacks, broer, katapulter | skjørt utstyr: vann, ild, magneter |
+| The Acrobats | Kinetisk | trapes, pyramider, bruker spillerens trampoliner og kanoner | viser seg og gjør triks på dumme steder |
+| The Apothecaries | Kjemi og strøm | salver av kåde, gummi av sevje, motgift, røykbomber | skjøre flasker eksploderer i strøm og ild |
+| The Druids of the Oak | Magi | motforbannelser, opphever forvandlinger | egen magi har bivirkninger; lange ritualer |
+| The Naturalists | Dyrestell | mater katten, roer biene, rir på ugla | – |
+| The Paperwork Collective | Byråkrati | klager som stenger en felle «under klagebehandling» | stopper for skjemaer hele tiden |
+| The Diggers | Veiarbeid | lever under bakken, graver forbi alt | flom og ras |
+| The Sly | Kamuflasje | forkledninger, falske papirer, attrapp-ekorn som utløser feller | – |
+| The Militia | – | hjelmer, rustning, marsjerer i takt | forutsigbare; en rekke er perfekt for kinetikk |
+| The Scholars | – | lærer ett nivå dypere (B-004) | står og diskuterer i klynger |
+| The Hoarders | – | sterk økonomi, mange motsvar | alt som ligner en nøtt, frister |
+| The Superstitious | – | rykter blir tro; unngår alt som ligner en felle | kan styres med falske varsler; uforutsigbare når de er redde |
+
+- Fire personligheter til lansering, resten låses opp (pilar 4). En run kan blande to (for eksempel Engineers + Hoarders).
+- Pratchett-varsel: ingen hekser i magigrenen eller hos druidene (for nær Pratchetts hekser).
+
 **Permanent progresjon (pilar 4).** Nye talenter og grener låses opp permanent og havner i potten spilleren trekker fra i hver run. De skal være verdt noe og vanskelige å få, for eksempel knyttet til bragder («drep fem med én kjedereaksjon»).
 
 **Brettene.**
@@ -133,7 +168,6 @@ Ideer samles her og plukkes én om gangen etter testing.
 
 - Rottefanger-figur som spilleren styrer, i stedet for (eller i tillegg til) gudehånden.
 - Lokkemat (nøtter) som trekker flokken mot en felle.
-- Ekorn med roller: speider, leder, tykkas, et ekorn som advarer de andre.
 - Co-op: to spillere deler banen. PvP: én spiller styrer flokken, den andre fellene.
 - Kjedereaksjoner som egen poengkategori, med navn («Nøtteknekkeren»).
 - «Flokkens dagbok»: en skjerm etter runden som viser hva flokken har lært.
