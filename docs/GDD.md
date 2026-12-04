@@ -50,8 +50,8 @@ Mus (B-004). Tastatur og spillkontroller er støttet i koden og kan få en mark�
 
 | Handling | Tastatur | Kontroller | Mus |
 |---|---|---|---|
-| Velg verktøy | 1–4 | – | hjul |
-| Plasser felle / slipp stein | – | – | venstreklikk |
+| Velg verktøy | 1–5 | – | hjul |
+| Plasser felle / slipp stein / grav (Dig) | – | – | venstreklikk |
 | Sikt på et annet lag (lås) | Q / E | – | – |
 | Drei kameraet / tilbake | Z, X / C | – | dra med midtknappen |
 | Slipp stein | – | – | høyreklikk |
