@@ -86,6 +86,25 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Hver flokk kan ha en personlighet (ingeniører, tøffinger, listige) som styrer hvilke motsvar den velger.
 - Motsvar kommer **i tillegg til** B-004-læringen (hoppe over kjente feller).
 
+**Spillerens grener (utkast).** Hver gren er en avdeling i skurkens kontor, *the Municipal Office of Small Nuisances*, og hver har en egen **rolle**, så treet gir ekte valg og ikke bare pynt. Navnene er arbeidstitler.
+
+| Gren | Rolle | Eksempler | Flokkens motsvar → ny svakhet |
+|---|---|---|---|
+| Mekanisk (*Department of Engineering*) | Dreper pålitelig, på ett punkt | sag på skinne, slagfelle, fallende kubbe, kvernhjul | flaskekork-rustning → glir på olje |
+| Kinetisk (*Applied Momentum*) | Flytter ekorn inn i andre feller (kombo) | vifte, trampoline, kanon, isflak, bowlingkule | ankre av strå → står stille, lette mål |
+| Kjemi og strøm (*Utilities*) | Soner som varer en stund | lim, olje, strømgjerde, sprinkler (vann + strøm) | gummistøvler, gassmasker → tunge |
+| Magi (*Questionable Arts*) | Bøyer reglene; alltid en kjent bivirkning på kortet | frosk, krymping, snudd tyngdekraft, dør tilbake til start | amuletter → metall, trekkes til magnet |
+| Dyrestell (*Wildlife Management*) | Ting med egen vilje | ugle, vepsebol, gjedde, katt som jakter når den gidder | birøkterdrakt, lokkemat → treg, stor |
+| Byråkrati (*Licensing and Permits*) | Stanser og samler flokken en stund | «Stengt»-skilt, bom med kø og passerseddel, falsk omkjøring, skjema i tre eksemplarer | forfalskede papirer, ekorn med stempel først → treg, tung koffert |
+| Veiarbeid (*Roadworks and Unnecessary Holes*) | Endrer brettet for godt | grave hull (dødelige fall), mur, rampe, rive tre og bro, grøft og flom, veikjegler, hullet som graves opp igjen | stiger, broer, egne tunneler → raser, brenner, velter |
+| Kamuflasje (*Department of Things That Were Always There*) | Kombotre: legges på feller fra andre grener og skjuler dem for flokken | løvteppe, maling, lokkenøtt, forkle én felle som en annen, attrapper | speidere med pinne eller lupe → går først og alene |
+
+- Byråkrati stanser **for en stund** med regler; Veiarbeid endrer terrenget **for godt**.
+- Kamuflasje skjuler fella for ekornene, aldri for spilleren (pilar 3). Den ryker når fella har drept én gang eller en speider finner den.
+- Forkledning utnytter læringen: forkle en pytt som spikergrop, så hopper flokken over den og lander i sagen.
+- Grep utenfor treet, alltid tilgjengelig: slippe stein, lokkenøtter, fugleskremsel.
+- Foreslått start: **Mekanisk + Veiarbeid** (drep + form brettet), siden graving er trinn 1.
+
 **Permanent progresjon (pilar 4).** Nye talenter og grener låses opp permanent og havner i potten spilleren trekker fra i hver run. De skal være verdt noe og vanskelige å få, for eksempel knyttet til bragder («drep fem med én kjedereaksjon»).
 
 **Brettene.**
