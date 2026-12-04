@@ -291,7 +291,7 @@ function land(w: World, s: Squirrel): void {
  * Standing in the middle of a crossing cell it has not decided on yet, a squirrel picks a layer:
  * stay, or one of the neighbouring layers that has a crossing in the same column. For now the pick
  * is a coin toss (seeded), so the scurry spreads over all three layers; choosing on purpose is the
- * route map's job (planned B-010). Returns true if it set off.
+ * route map's job (planned B-011). Returns true if it set off.
  */
 function tryCross(w: World, s: Squirrel): boolean {
   const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);

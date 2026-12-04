@@ -29,7 +29,7 @@ Version 0.2 – 04.12.2026. Living document in English; update it when the struc
 
 ## Level, layers and movement (B-005)
 - `World.cells` holds one value per (layer, row, column): air, solid, or crossing (air a squirrel may change layer from). All reads go through `cellAt` / `solidAt` / `standable`. Level data: `src/data/level1.ts`, one string grid per layer.
-- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-010) replaces it.
+- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-011) replaces it.
 - Traps and stones belong to one layer. Witnessing counts a layer apart as `RULES.layerReach` sim units.
 - Planned next (see the architecture doc of 04.12 and backlog): materials and digging, a route map the flock chooses on and the player sees, abilities that open moves, and traps as data with tags.
 
@@ -48,6 +48,7 @@ Player 1: keyboard A (WASD + space) and gamepad 1. Player 2: keyboard B (arrows 
 ## Build, version and checks
 - `npm run build`: `tsc --noEmit`, then Vite to `dist/`. Works the same on Windows and Linux.
 - `vite.config.ts` reads the newest `## B-NNN` in `docs/beslutningslogg.md` plus the Oslo build time into `__BUILD__`; the game shows it on screen. The dev server reads it at start, so restart it after pulling.
+- F2 picks: on the dev server, `src/debug/tuning.ts` posts the changed sliders to `/__tuning`, and a small plugin in `vite.config.ts` writes them to `tuning-picks.json` (gitignored). Claude reads that file on the tester's PC and moves the picks into the slider defaults.
 - `npm run check` (`tools/determinism/check.cjs [chromium|firefox|webkit] [--write]`): plays all tapes and compares world hashes with `expected.json`. Run in all three engines before merging. `npm run setup:tools` installs Playwright (kept out of package.json).
 - GitHub Actions is not used by default; checks run locally (on the PC) before merging.
 

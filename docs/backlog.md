@@ -4,10 +4,10 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 
 ## Neste (forslag i prioritert rekkefølge)
 Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
-1. [ ] Morten tester B-008 (tre lag med grøfter som svinger, kamera som dreies, engelsk): lesbart og greit å sikte? Behold eller forkast.
-2. [ ] B-009: materialer og ødeleggbar bakke. Spilleren graver hull, ekorn med spade graver tunnel.
-3. [ ] B-010: veikart og veivalg. Flokken velger og deler seg, husker farlige veier, mulige ruter vises.
-4. [ ] B-011: evner og merkelapper. Hopp, bro og fallskjerm mellom lag; første feller fra Mekanisk og Veiarbeid som data; én felle på tvers av lag.
+1. [ ] Morten tester B-009 (tre lag som svinger, F2-valg til fil): behold eller forkast. Claude leser F2-valgene hans og gjør dem til standard.
+2. [ ] B-010: materialer og ødeleggbar bakke. Spilleren graver hull, ekorn med spade graver tunnel.
+3. [ ] B-011: veikart og veivalg. Flokken velger og deler seg, husker farlige veier, mulige ruter vises.
+4. [ ] B-012: evner og merkelapper. Hopp, bro og fallskjerm mellom lag; første feller fra Mekanisk og Veiarbeid som data; én felle på tvers av lag.
 5. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
 ## Senere
@@ -21,6 +21,7 @@ Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, st�
 ## Parkert (Morten har sagt «ikke nå»)
 
 ## Ferdig
+- [x] F2-valgene lagres til fil (B-009).
 - [x] Lagene svinger i en S (B-008).
 - [x] Spillet på engelsk (B-007).
 - [x] Tre lag med grøfter, kamera som dreies (B-006).

@@ -13,6 +13,7 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 - `src/core` is the simulation: no three.js, no DOM, no `Math.random()`, no `Math.sin/cos/atan2/exp/pow/hypot` (use `M` from `dmath.ts`), no wall-clock time. Randomness via `nextRandom(world)`. The simulation only sees packed inputs.
 - Presentation may use its own random and native maths, but never writes to the world.
 - New look/feel values go in the F2 panel (`src/debug/tuning.ts`) from the first draft, so Morten can judge them on his own screen. His picks become the defaults.
+- On the dev server every F2 change is also saved to `tuning-picks.json` in the project folder (gitignored). When Morten says his values are set, read that file on his PC (D:\Claude-TheScurry) and make the values the defaults; don't ask him to type them.
 - localStorage keys start with `STORAGE` from `src/config.ts`.
 
 ## Versions and decisions
