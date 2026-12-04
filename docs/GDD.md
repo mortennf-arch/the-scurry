@@ -98,6 +98,10 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Målet er at flokken etter hvert blir «irriterende» å spille mot fordi den kan så mye, men alltid på en måte spilleren skjønner.
 - Senere: autogenererte brett av håndlagde biter som skjøtes etter et frø (deterministisk, kan deles som kode).
 
+**Tone og humor.** Inspirert av Terry Pratchett: absurde ting tatt helt på alvor. Lån tonen, ikke figurer, navn eller oppsett (*The Amazing Maurice and His Educated Rodents* ligger nær oss: smarte rotter som lærer om feller). Humoren skal mest sees, ikke leses, mens man spiller.
+- **Navn:** ekorn som slipper unna, får navn av flokken og kommer tilbake som legender («Old Burdock, Who Survived the Spinning Thing»).
+- **Rykter, ikke kunnskap:** rømlinger forteller overdrevne historier, ikke fakta. Flokken overreagerer av og til (gummistøvler mot alt som er gult), og det kan spilleren utnytte.
+
 **3D.** Ekte 3D med modeller, animasjon og synlige oppgraderinger, men spilt som 2,5D. Simuleringen forblir 2D.
 
 **Foreslått rekkefølge** (hvert trinn spillbart, kutt det som ikke er gøy i gråboks): 1) graving og ødeleggbar bakke, 2) to veier og flokken som velger, 3) ett lite talenttre med motsvar, 4) skjøtede brett.
