@@ -45,6 +45,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Hvorfor:** Morten vil ha spillet på engelsk, og at vi bruker de samme navnene som står på skjermen.
 **Valgt bort:** Å fjerne norsken helt (den koster lite å beholde og kan bli nyttig senere).
 
+## B-008 · Lagene svinger i en S (04.12.2026)
+**Valg:** I 3D-bildet følger lagene en S-kurve langs brettet og samles nærmere hverandre ved kryssene (kortere broer), så de ser ut som stier som svinger, møtes og deler seg. Bokser, ekorn, feller og mål vris etter kurven. Musa leser nå hvilken boks den traff, i stedet for å regne fra posisjonen. Simuleringen er uendret: tre rette lag.
+**Hvorfor:** Morten ville at lagene skal kunne se ut som de forandrer seg, for eksempel i en S, mens reglene beholder lagene. Det er ren visning, så det koster ingenting i spillogikken og kan skrus på F2.
+**Valgt bort:** Sterke svinger som standard (deler av brettet peker da mot kameraet, og avstander blir vanskelige å lese, pilar 3). Svinger i simuleringen (ville gjort lagene og veivalget mye mer kompliserte uten å endre spillet).
+**Konsekvens:** Nye F2-glidere: hvor langt lagene bøyer, lengden på en hel S, og hvor mye lagene samles ved kryss. Reprisene påvirkes ikke.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)

@@ -29,12 +29,15 @@ Version 0.2 – 04.12.2026. Living document in English; update it when the struc
 
 ## Level, layers and movement (B-005)
 - `World.cells` holds one value per (layer, row, column): air, solid, or crossing (air a squirrel may change layer from). All reads go through `cellAt` / `solidAt` / `standable`. Level data: `src/data/level1.ts`, one string grid per layer.
-- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-009) replaces it.
+- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-010) replaces it.
 - Traps and stones belong to one layer. Witnessing counts a layer apart as `RULES.layerReach` sim units.
 - Planned next (see the architecture doc of 04.12 and backlog): materials and digging, a route map the flock chooses on and the player sees, abilities that open moves, and traps as data with tags.
 
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it, a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).
+
+## Bends (B-008)
+On screen each layer's depth is a function of x: `toZ(layer, x)` = an S-curve (`curveAmp`, `curveLen`) minus `layer × gapAt(x)`, where the gap pinches near crossing columns (`curvePinch`). Boxes and everything on a layer turn with the path (`yawAt`). Picking reads the hit box's instance id back to its cell, so it stays exact on curves. The sim still has three straight layers.
 
 ## Camera (B-006)
 Each layer is a slab `layerGap × layerFill` deep with an open trench to the next; crossings are bridges. The player turns the camera around the middle of the level (middle-drag or Z/X, C resets), limited by `camTurnMax`. Presentation only; the sim never sees the camera.

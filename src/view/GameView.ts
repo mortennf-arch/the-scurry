@@ -148,19 +148,44 @@ export class GameView {
   private toX(x: number): number { return (x - (this.world.cols * C) / 2) * UNIT; }
   private toY(y: number): number { return (this.world.rows * C - y) * UNIT; }
   /** Layer (may be fractional while a squirrel crosses) -> view z. Layer 0 is at the front, z = 0. */
-  private toZ(layer: number): number { return -layer * (tune('layerGap') / 10); }
-  /** How deep one layer's slab of ground is; the rest of the gap is an open trench between layers. */
-  private slab(): number { return (tune('layerGap') / 10) * (tune('layerFill') / 100); }
+  /**
+   * Where a layer sits in depth at a point along the level (x in sim units). The layers are straight
+   * in the simulation; on screen they follow an S-shaped curve and draw together at crossings, so
+   * they look like paths that wind, meet and split (B-008). Presentation only.
+   */
+  private toZ(layer: number, x: number): number {
+    const len = (tune('curveLen') * C) || 1;
+    const bend = (tune('curveAmp') / 10) * Math.sin((2 * Math.PI * x) / len);
+    return bend - layer * this.gapAt(x);
+  }
+  /** Distance between neighbouring layers at x: the full gap, pinched near crossings. */
+  private gapAt(x: number): number {
+    let near = 0;
+    const width = 3 * C;
+    for (const cx of this.crossCols) { const d = (x - (cx * C + C / 2)) / width; near = Math.max(near, Math.exp(-d * d)); }
+    return (tune('layerGap') / 10) * (1 - (tune('curvePinch') / 100) * near);
+  }
+  /** How deep one layer's slab of ground is at x; the rest of the gap is an open trench. */
+  private slab(x: number): number { return this.gapAt(x) * (tune('layerFill') / 100); }
+  /** The turn (around the vertical) that lines a thing up with its layer's path at x. */
+  private yawAt(layer: number, x: number): number {
+    const h = 4;
+    const dz = this.toZ(layer, x + h) - this.toZ(layer, x - h);
+    return -Math.atan2(dz, 2 * h * UNIT);
+  }
+  /** Columns that have a crossing in any layer; the layers draw together there. */
+  private crossCols: number[] = [];
 
   private buildLevel(): void {
     const w = this.world;
-    const gap = tune('layerGap') / 10;
     const s = C * UNIT;
     const m = new THREE.Matrix4();
     // Each layer is its own slab of ground, with an open trench to the next, so the layers read as
     // separate ridges. Back layers are a shade lighter, so the steps read.
     const shades = [0x4a505c, 0x565d6a, 0x646b79];
-    const slab = this.slab();
+    this.crossCols = [];
+    for (let cx = 0; cx < w.cols; cx++) for (let z = 0; z < w.layers; z++) for (let cy = 0; cy < w.rows; cy++) if (cellAt(w, cx, cy, z) === Cell.Crossing && !this.crossCols.includes(cx)) this.crossCols.push(cx);
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scl = new THREE.Vector3();
     this.pickMeshes = [];
     for (let z = 0; z < w.layers; z++) {
       const cells: [number, number][] = [];
@@ -172,21 +197,30 @@ export class GameView {
       }
       const mat = new THREE.MeshStandardMaterial({ color: shades[z % shades.length], roughness: 0.95 });
       const topMat = new THREE.MeshStandardMaterial({ color: COL.top, roughness: 0.9 });
-      const box = new THREE.InstancedMesh(new THREE.BoxGeometry(s, s, slab), mat, cells.length);
-      const top = new THREE.InstancedMesh(new THREE.BoxGeometry(s, s * 0.18, slab + 0.02), topMat, tops.length);
-      cells.forEach(([cx, cy], i) => box.setMatrixAt(i, m.makeTranslation(this.toX(cx * C + C / 2), this.toY(cy * C + C / 2), this.toZ(z))));
-      tops.forEach(([cx, cy], i) => top.setMatrixAt(i, m.makeTranslation(this.toX(cx * C + C / 2), this.toY(cy * C) - s * 0.09 + 0.005, this.toZ(z))));
+      // Boxes are a little wider than a cell so neighbours overlap where the path turns.
+      const box = new THREE.InstancedMesh(new THREE.BoxGeometry(s * 1.04, s, 1), mat, cells.length);
+      const top = new THREE.InstancedMesh(new THREE.BoxGeometry(s * 1.04, s * 0.18, 1), topMat, tops.length);
+      const place = (mesh: THREE.InstancedMesh, i: number, cx: number, y: number, extra: number) => {
+        const x = cx * C + C / 2;
+        q.setFromAxisAngle(up, this.yawAt(z, x));
+        m.compose(pos.set(this.toX(x), y, this.toZ(z, x)), q, scl.set(1, 1, this.slab(x) + extra));
+        mesh.setMatrixAt(i, m);
+      };
+      cells.forEach(([cx, cy], i) => place(box, i, cx, this.toY(cy * C + C / 2), 0));
+      tops.forEach(([cx, cy], i) => place(top, i, cx, this.toY(cy * C) - s * 0.09 + 0.005, 0.02));
+      // The view reads back which cell a pointer hit by instance number.
+      box.userData = { layer: z, cells };
+      top.userData = { layer: z, cells: tops };
       box.receiveShadow = top.receiveShadow = true;
       box.castShadow = true;
-      box.userData.layer = top.userData.layer = z;
       this.dyn.add(box, top);
       this.pickMeshes.push(box, top);
     }
 
     // The bottom of the trenches between the layers.
-    const trench = new THREE.Mesh(new THREE.PlaneGeometry(w.cols * s + 2, this.toZ(0) - this.toZ(w.layers - 1) + slab + 2), new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 1 }));
+    const trench = new THREE.Mesh(new THREE.PlaneGeometry(w.cols * s + 4, 30), new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 1 }));
     trench.rotation.x = -Math.PI / 2;
-    trench.position.set(0, this.toY(w.rows * C) + 0.002, (this.toZ(0) + this.toZ(w.layers - 1)) / 2);
+    trench.position.set(0, this.toY(w.rows * C) + 0.002, this.toZ(1, (w.cols * C) / 2));
     trench.receiveShadow = true;
     this.dyn.add(trench);
 
@@ -196,8 +230,9 @@ export class GameView {
       if (cellAt(w, cx, cy, z) !== Cell.Crossing) continue;
       for (let ry = cy - 3; ry <= cy + 3; ry++) {
         if (cellAt(w, cx, ry, z + 1) !== Cell.Crossing) continue;
-        const a = new THREE.Vector3(this.toX(cx * C + C / 2), this.toY((cy + 1) * C) + 0.01, this.toZ(z));
-        const b = new THREE.Vector3(this.toX(cx * C + C / 2), this.toY((ry + 1) * C) + 0.01, this.toZ(z + 1));
+        const x = cx * C + C / 2;
+        const a = new THREE.Vector3(this.toX(x), this.toY((cy + 1) * C) + 0.01, this.toZ(z, x));
+        const b = new THREE.Vector3(this.toX(x), this.toY((ry + 1) * C) + 0.01, this.toZ(z + 1, x));
         const len = a.distanceTo(b);
         const ramp = new THREE.Mesh(new THREE.BoxGeometry(s * 0.7, 0.03, len), rampMat);
         ramp.position.copy(a).add(b).multiplyScalar(0.5);
@@ -209,18 +244,20 @@ export class GameView {
 
     // A back wall far behind, so the side view has something to hold the light and shadows.
     const back = new THREE.Mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshStandardMaterial({ color: COL.back, roughness: 1 }));
-    back.position.set(0, 10, this.toZ(w.layers) - 12);
+    back.position.set(0, 10, -tune('layerGap') / 10 * w.layers - tune('curveAmp') / 10 - 12);
     back.receiveShadow = true;
     this.dyn.add(back);
 
     // Spawn: a hollow log the squirrels drop out of. Goals: a glowing doorway in each layer.
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 16, 1, true), this.mats.wood);
     log.material.side = THREE.DoubleSide;
-    log.position.set(this.toX(w.spawn.x), this.toY(w.spawn.y) + 0.5, this.toZ(w.spawn.z));
+    log.position.set(this.toX(w.spawn.x), this.toY(w.spawn.y) + 0.5, this.toZ(w.spawn.z, w.spawn.x));
     this.dyn.add(log);
     for (const g of w.goals) {
       const goal = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, s * 1.6, 0.3), new THREE.MeshStandardMaterial({ color: COL.goal, emissive: COL.goal, emissiveIntensity: 0.6 }));
-      goal.position.set(this.toX(g.cx * C + C / 2), this.toY((g.cy + 1) * C) + s * 0.8, this.toZ(g.cz) - gap * 0.3);
+      const gx = g.cx * C + C / 2;
+      goal.position.set(this.toX(gx), this.toY((g.cy + 1) * C) + s * 0.8, this.toZ(g.cz, gx) - this.slab(gx) * 0.3);
+      goal.rotation.y = this.yawAt(g.cz, gx);
       this.dyn.add(goal);
     }
   }
@@ -288,7 +325,13 @@ export class GameView {
     const w = this.world;
     this.raycaster.setFromCamera(new THREE.Vector2(px, py), this.camera);
     const cellIn = (z: number) => {
-      const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -this.toZ(z)), new THREE.Vector3());
+      // The layer's depth depends on x, so find where the ray meets it in two refining steps.
+      let hit: THREE.Vector3 | null = null, x = (w.cols * C) / 2;
+      for (let k = 0; k < 3; k++) {
+        hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -this.toZ(z, x)), new THREE.Vector3());
+        if (!hit) return null;
+        x = hit.x / UNIT + (w.cols * C) / 2;
+      }
       if (!hit) return null;
       const cx = Math.floor((hit.x / UNIT + (w.cols * C) / 2) / C), cy = Math.floor((w.rows * C - hit.y / UNIT) / C);
       if (cx < 0 || cx >= w.cols || cy < 0 || cy >= w.rows) return null;
@@ -296,17 +339,12 @@ export class GameView {
     };
     if (this.aim >= 0) return cellIn(this.aim);
     const hit = this.raycaster.intersectObjects(this.pickMeshes, false)[0];
-    if (hit?.face) {
-      const gap = tune('layerGap') / 10;
-      const cz = Math.max(0, Math.min(w.layers - 1, Math.round(-hit.point.z / gap)));
-      // A hit on the back face of a slab (seen through a trench) cannot happen from the front, so
-      // every hit is on a top or a front/side face of layer cz.
-      const n = hit.face.normal;
-      const nudge = n.y > 0.5 ? 0.05 : -0.05; // up into the cell above a top, or into the box hit from the side
-      const p = hit.point.clone().addScaledVector(n, nudge);
-      const cx = Math.floor((p.x / UNIT + (w.cols * C) / 2) / C), cy = Math.floor((w.rows * C - p.y / UNIT) / C);
-      // The lip of a ledge counts as the ledge: a side hit on a top cell aims at the cell standing on it.
-      if (cx >= 0 && cx < w.cols && cy >= 0 && cy < w.rows) return cellSolid(w, cx, cy, cz) && !cellSolid(w, cx, cy - 1, cz) ? { cx, cy: cy - 1, cz } : { cx, cy, cz };
+    if (hit?.face && hit.instanceId !== undefined) {
+      // Each box knows its cell. A hit on its top (or on the lip of a ledge) aims at the cell
+      // standing on it, where traps go; a hit on a side below the surface aims at the box itself.
+      const { layer: cz, cells } = hit.object.userData as { layer: number; cells: [number, number][] };
+      const [cx, cy] = cells[hit.instanceId];
+      return !cellSolid(w, cx, cy - 1, cz) ? { cx, cy: cy - 1, cz } : { cx, cy, cz };
     }
     for (let z = 0; z < w.layers; z++) { const c = cellIn(z); if (c) return c; }
     return null;
@@ -316,7 +354,7 @@ export class GameView {
     this.camera.fov = tune('camFov');
     // The default view comes from F2; the player turns it around the middle of the level
     // (middle mouse drag or Z/X, C to reset). Presentation only: the simulation never sees it.
-    const target = new THREE.Vector3(0, tune('camLook') / 10, this.toZ((this.world.layers - 1) / 2));
+    const target = new THREE.Vector3(0, tune('camLook') / 10, this.toZ((this.world.layers - 1) / 2, (this.world.cols * C) / 2));
     const off = new THREE.Vector3(0, (tune('camHeight') - tune('camLook')) / 10, tune('camDist') / 10 - target.z);
     off.applyAxisAngle(new THREE.Vector3(1, 0, 0), -this.pitch);
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
@@ -376,9 +414,9 @@ export class GameView {
     g.visible = true;
     g.scale.set(s.dir * size, size, size);
     const layer = s.state === 'cross' ? s.crossFrom + ((s.crossTo - s.crossFrom) * s.crossT) / RULES.crossSteps : s.z;
-    g.position.set(this.toX(s.x), this.toY(s.y), this.toZ(layer));
-    // Crossing: turn to face into (or out of) the screen while it walks over to the next layer.
-    g.rotation.y = s.state === 'cross' ? (s.crossTo > s.crossFrom ? 1 : -1) * s.dir * Math.PI / 2 : 0;
+    g.position.set(this.toX(s.x), this.toY(s.y), this.toZ(layer, s.x));
+    // Follow the path's turn; while crossing, face into (or out of) the screen towards the next layer.
+    g.rotation.y = this.yawAt(layer, s.x) + (s.state === 'cross' ? (s.crossTo > s.crossFrom ? 1 : -1) * s.dir * Math.PI / 2 : 0);
     g.rotation.z = s.state === 'climb' ? s.dir * Math.PI / 2 * 0.9 : s.state === 'air' ? Math.max(-0.6, Math.min(0.6, -s.vy / 900)) * s.dir : 0;
     const tail = g.getObjectByName('tail')!;
     tail.rotation.z = -0.35 + Math.sin((performance.now() / 1000) * 9 + s.id) * 0.18;
@@ -415,14 +453,14 @@ export class GameView {
     const since = s.learnStep < 0 ? 1e9 : this.world.step - s.learnStep;
     const pop = since < 40 ? 1 + (1 - since / 40) * 1.2 : 1;
     sp.scale.setScalar((tune('markSize') / 100) * 0.32 * pop);
-    sp.position.set(this.toX(s.x), this.toY(s.y) + 0.42 * (tune('squirrelSize') / 100) + 0.1 * pop, this.toZ(s.z) + 0.1);
+    sp.position.set(this.toX(s.x), this.toY(s.y) + 0.42 * (tune('squirrelSize') / 100) + 0.1 * pop, this.toZ(s.z, s.x) + 0.1);
   }
 
   /** Cartoon gore: a burst of red bits and fur, then a stain that stays. Presentation only. */
   private splat(s: Squirrel): void {
     const n = Math.round(tune('gore') * 8);
     if (n === 0) return;
-    const x = this.toX(s.x), y = this.toY(s.y) + 0.1, z = this.toZ(s.z);
+    const x = this.toX(s.x), y = this.toY(s.y) + 0.1, z = this.toZ(s.z, s.x);
     const up = s.cause === Cause.Stone ? 0.5 : s.cause === Cause.Fall ? 1.2 : 2.2;
     for (let i = 0; i < n; i++) {
       const fur = i % 3 === 0;
@@ -445,7 +483,8 @@ export class GameView {
       g.mesh.position.x += g.vx * dt;
       g.mesh.position.y += g.vy * dt;
       // Bits stay over their own layer's slab, so they land on its ground.
-      const zc = this.toZ(g.layer), half = this.slab() * 0.45;
+      const gx = g.mesh.position.x / UNIT + (this.world.cols * C) / 2;
+      const zc = this.toZ(g.layer, gx), half = this.slab(gx) * 0.45;
       g.mesh.position.z = Math.max(zc - half, Math.min(zc + half, g.mesh.position.z + g.vz * dt));
       g.mesh.rotation.x += g.vx * dt * 4;
       // Bits land on whatever ground is below them in the level.
@@ -492,7 +531,9 @@ export class GameView {
         for (const m of [pivot, plank]) m.castShadow = true;
         g.add(pivot, pp);
       }
-      g.position.set(this.toX(t.cx * C + C / 2), this.toY((t.cy + 1) * C), this.toZ(t.cz));
+      const tx = t.cx * C + C / 2;
+      g.position.set(this.toX(tx), this.toY((t.cy + 1) * C), this.toZ(t.cz, tx));
+      g.rotation.y = this.yawAt(t.cz, tx);
       this.dyn.add(g);
       this.trapMeshes.set(t.id, g);
     }
@@ -519,7 +560,7 @@ export class GameView {
         this.dyn.add(m);
         this.stoneMeshes.set(st.id, m);
       }
-      m.position.set(this.toX(st.x), this.toY(st.y), this.toZ(st.z));
+      m.position.set(this.toX(st.x), this.toY(st.y), this.toZ(st.z, st.x));
       m.rotation.set(st.y * 0.01, 0, st.y * 0.013);
       if (st.resting > RULES.stoneLife - 20) m.scale.setScalar((RULES.stoneLife - st.resting) / 20);
     }
@@ -530,16 +571,17 @@ export class GameView {
     const c = this.hoverCell;
     const m = this.hover.material as THREE.MeshBasicMaterial;
     if (!c || this.world.phase === 'done') { this.hover.visible = false; return; }
+    this.hover.rotation.y = this.yawAt(c.cz, c.cx * C + C / 2);
     this.hover.visible = true;
     const isStone = this.tool === 4;
     if (isStone) {
       this.hover.scale.set(0.5, this.world.rows, 0.5);
-      this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY((this.world.rows * C) / 2), this.toZ(c.cz));
+      this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY((this.world.rows * C) / 2), this.toZ(c.cz, c.cx * C + C / 2));
       m.color.setHex(canDropStone(this.world) ? COL.ok : COL.bad);
       m.opacity = 0.12;
     } else {
       this.hover.scale.set(1, 1, 1);
-      this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY(c.cy * C + C / 2), this.toZ(c.cz));
+      this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY(c.cy * C + C / 2), this.toZ(c.cz, c.cx * C + C / 2));
       m.color.setHex(canPlace(this.world, c.cx, c.cy, c.cz) ? COL.ok : COL.bad);
       m.opacity = 0.28;
     }
