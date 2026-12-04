@@ -15,12 +15,13 @@ const SLIDERS: Slider[] = [
   { id: 'squirrelSize', no: 'Ekornstørrelse (%)', en: 'Squirrel size (%)', min: 50, max: 250, step: 5, def: 130 },
   { id: 'markSize', no: 'Læringsmerke (%)', en: 'Learning mark (%)', min: 0, max: 250, step: 5, def: 150 },
   { id: 'gore', no: 'Søl', en: 'Gore', min: 0, max: 3, step: 0.25, def: 1 },
-  { id: 'layerGap', no: 'Avstand mellom lag (R for å se)', en: 'Gap between layers (R to see)', min: 4, max: 30, step: 1, def: 10 },
-  { id: 'frontFade', no: 'Lag foran siktet: synlighet (%)', en: 'Layers in front of the aim: opacity (%)', min: 0, max: 100, step: 5, def: 35 },
+  { id: 'layerGap', no: 'Avstand mellom lag (R for å se)', en: 'Gap between layers (R to see)', min: 4, max: 40, step: 1, def: 15 },
+  { id: 'layerFill', no: 'Lagenes tykkelse, resten er grøft (%)', en: 'Layer thickness, the rest is trench (%)', min: 30, max: 100, step: 5, def: 60 },
   { id: 'camFov', no: 'Kamera: synsvinkel (°)', en: 'Camera: field of view (°)', min: 15, max: 75, step: 1, def: 40 },
   { id: 'camHeight', no: 'Kamera: høyde', en: 'Camera: height', min: 0, max: 200, step: 1, def: 95 },
   { id: 'camDist', no: 'Kamera: avstand', en: 'Camera: distance', min: 60, max: 500, step: 5, def: 200 },
   { id: 'camLook', no: 'Kamera: ser mot høyde', en: 'Camera: look-at height', min: 0, max: 80, step: 1, def: 18 },
+  { id: 'camTurnMax', no: 'Kamera: største dreiing (°)', en: 'Camera: largest turn (°)', min: 0, max: 85, step: 5, def: 50 },
 ];
 
 const KEY = `${STORAGE}.tuning.v1`;

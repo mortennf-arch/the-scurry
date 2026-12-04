@@ -34,6 +34,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** Fri 3D-fysikk (vanskelig å lese og sikte, og mye mer å holde deterministisk). Tre adskilte rutenett med bare dører (tåler ikke feller på tvers og utstyr som flyr eller bygger mellom lag senere). Veivalg med vilje (kommer i B-007; nå er det loddtrekning).
 **Konsekvens:** Endrer B-002 punkt 5: simuleringen er ikke lenger ren 2D, men et rutenett med tre lag; dybden mellom lagene er fortsatt bare visning. TAPE_RULES 4, nye forventede hasher. Musekommandoen har fått lagnummer. Nye F2-glidere: avstand mellom lag og synlighet for lag foran siktet; nye standardverdier for kamera og ekornstørrelse.
 
+## B-006 · Tre lag med grøfter, uten gjennomsiktighet, kamera som dreies (04.12.2026)
+**Valg:** Lagene står som egne rygger med en åpen grøft mellom (lagene fyller 60 % av avstanden, resten er grøft), og kryssene er broer over grøfta. Gjennomsiktigheten fra B-005 er fjernet. Gulvene trappes nå to ruter per lag (før én), og gropa i midtre lag er grunnere, så den synes over fremre lag. Spilleren kan dreie kameraet: dra med midtknappen eller hold Z/X, C setter det tilbake. Dreiingen er bare visning.
+**Hvorfor:** Morten testet B-005: lagene var lesbare, men gjennomsiktigheten forstyrret, og gropa i midtre lag var skjult bak fremre lag og kunne ikke treffes. Han ville at lagene fysisk skal se adskilt ut, og at kameraet kan dreies for å se og treffe bedre.
+**Valgt bort:** Gjennomsiktighet på lag foran siktet (forstyrret). Fritt kamera rundt hele brettet (dreiingen er begrenset, standard 50°, så brettet alltid leses fra siden).
+**Konsekvens:** TAPE_RULES 5 (brettet er endret), nye forventede hasher. Nye F2-glidere: lagenes tykkelse og største dreiing; avstand mellom lag økt til 1,5 m.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
