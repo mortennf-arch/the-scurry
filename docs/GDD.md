@@ -52,6 +52,8 @@ Mus (B-004). Tastatur og spillkontroller er støttet i koden og kan få en mark�
 |---|---|---|---|
 | Velg verktøy | 1–4 | – | hjul |
 | Plasser felle / slipp stein | – | – | venstreklikk |
+| Sikt på et annet lag (lås) | Q / E | – | – |
+| Drei kameraet / tilbake | Z, X / C | – | dra med midtknappen |
 | Slipp stein | – | – | høyreklikk |
 | Slipp flokken løs | mellomrom | – | – |
 | Ny runde | R | – | – |
@@ -157,13 +159,14 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Verden er ødeleggbar (simuleringen er et rutenett, så graving er å fjerne ruter). Endringer, som broer og tunneler, blir værende mellom bølgene på samme brett.
 - Mulige ruter vises på brettet, så spilleren ser trusselen, men ikke hva flokken velger.
 - Målet er at flokken etter hvert blir «irriterende» å spille mot fordi den kan så mye, men alltid på en måte spilleren skjønner.
+- **Teleport og zipline** (Morten 04.12): et trekk fra hvilken som helst rute til en annen, også i et annet lag, uten at det må finnes dør eller kryss der fra før. Kan komme fra flokkens utstyr (The Engineers skyter opp en zipline, The Druids åpner en portal; spilleren kan kutte vaieren eller stenge portalen før den brukes), fra spillerens felle (en portal i Questionable Arts som sender dem tilbake til start eller ned i en felle) eller være en del av brettet. Begge ender og forbindelsen mellom dem skal alltid synes (pilar 3). Bygges sammen med evner og utstyr.
 - Senere: autogenererte brett av håndlagde biter som skjøtes etter et frø (deterministisk, kan deles som kode).
 
 **Tone og humor.** Inspirert av Terry Pratchett: absurde ting tatt helt på alvor. Lån tonen, ikke figurer, navn eller oppsett (*The Amazing Maurice and His Educated Rodents* ligger nær oss: smarte rotter som lærer om feller). Humoren skal mest sees, ikke leses, mens man spiller.
 - **Navn:** ekorn som slipper unna, får navn av flokken og kommer tilbake som legender («Old Burdock, Who Survived the Spinning Thing»).
 - **Rykter, ikke kunnskap:** rømlinger forteller overdrevne historier, ikke fakta. Flokken overreagerer av og til (gummistøvler mot alt som er gult), og det kan spilleren utnytte.
 
-**3D.** Ekte 3D med modeller, animasjon og synlige oppgraderinger, men spilt som 2,5D. Simuleringen forblir 2D.
+**3D.** Ekte 3D med modeller, animasjon og synlige oppgraderinger. Brettet har tre lag i dybden (B-005): veier går også inn i skjermen, ekornene bytter lag synlig, og feller kan senere virke på tvers. Ikke full 3D.
 
 **Foreslått rekkefølge** (hvert trinn spillbart, kutt det som ikke er gøy i gråboks): 1) graving og ødeleggbar bakke, 2) to veier og flokken som velger, 3) ett lite talenttre med motsvar, 4) skjøtede brett.
 

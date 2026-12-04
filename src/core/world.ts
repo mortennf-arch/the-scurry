@@ -9,7 +9,10 @@ import { Cmd, unpack } from './simInput';
 // a rewind and replayed exactly. Drawing reads the world; it never changes it.
 //
 // Coordinates: sim units, x to the right, y DOWN, origin at the top left of the level. A squirrel's
-// (x, y) is the middle of its feet. The level is a grid of CELL-sized cells.
+// (x, y) is the middle of its feet. The level is a grid of CELL-sized cells, LAYERS deep: layer 0 is
+// the front, layer 2 the back. Movement is smooth in x and y; the layer is a whole number, and
+// changing layer is a move of its own that takes time (state 'cross'). Depth on screen is the view's
+// business; here a layer is just an index.
 
 /** Rules that the simulation reads. Changing one changes every replay: bump TAPE_RULES when you do. */
 export const RULES = {
@@ -25,7 +28,9 @@ export const RULES = {
   perWave: 10,
   spawnEvery: 45,        // steps between squirrels in a wave
   waveEvery: 15 * 60,    // steps from one wave's start to the next
-  trapBudget: 6,
+  trapBudget: 9,
+  crossSteps: 40,        // steps a squirrel takes to move to a neighbouring layer
+  layerReach: 120,       // a layer apart counts as this far, for who sees a death
   snapReload: 2 * 60,
   stoneCooldown: 3 * 60,
   stoneRadius: 18,
@@ -34,12 +39,15 @@ export const RULES = {
   flingUpVar: 160,
   flingSide: 110,
   flingSideVar: 90,
-  witnessRange: 220,     // a living squirrel this close to a trap death learns that trap kind
+  witnessRange: 220,     // a living squirrel this close to a trap death learns that trap kind (layers count, see layerReach)
   hopSpeed: 360,         // upward speed of the hop over a known trap
   hopStretch: 60,        // extra upward speed per extra trap in the row being hopped
   maxLevel: 6,           // how deep a squirrel's knowledge of one trap kind can go
   comboWindow: 4 * 60,   // a death within this many steps of another trap's touch is a combo
 } as const;
+
+/** How many layers deep every level is. */
+export const LAYERS = 3;
 
 export const TrapKind = { Spikes: 0, Snap: 1, Seesaw: 2 } as const;
 export type TrapKind = (typeof TrapKind)[keyof typeof TrapKind];
@@ -48,12 +56,14 @@ export type TrapKind = (typeof TrapKind)[keyof typeof TrapKind];
 export const Cause = { Spikes: 0, Snap: 1, Seesaw: 2, Fall: 3, Stone: 4, Void: 5 } as const;
 export type Cause = (typeof Cause)[keyof typeof Cause];
 
-export type SquirrelState = 'walk' | 'climb' | 'air' | 'dead' | 'safe';
+export type SquirrelState = 'walk' | 'climb' | 'air' | 'cross' | 'dead' | 'safe';
 
 export interface Squirrel {
   id: number;
   wave: number;
   x: number; y: number; vx: number; vy: number;
+  /** Layer, 0 = front. While crossing it flips from crossFrom to crossTo halfway. */
+  z: number;
   dir: 1 | -1;
   state: SquirrelState;
   /** Highest point (smallest y) since the squirrel last stood on ground; the fall is measured from here. */
@@ -70,10 +80,14 @@ export interface Squirrel {
   /** The last trap that touched it without killing it, for combos. */
   touchKind: number; touchStep: number;
   cause: number; deadStep: number; combo: boolean;
+  /** Crossing to a neighbouring layer: from, to, steps done, and the feet height at both ends. */
+  crossFrom: number; crossTo: number; crossT: number; crossY0: number; crossY1: number;
+  /** Column of the crossing it last used or passed up, so it decides once per crossing. */
+  lastCross: number;
 }
 
-export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; reload: number; firedStep: number }
-export interface Stone { id: number; x: number; y: number; vy: number; resting: number }
+export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number }
+export interface Stone { id: number; x: number; y: number; z: number; vy: number; resting: number }
 
 export type Phase = 'prep' | 'run' | 'done';
 
@@ -83,10 +97,11 @@ export interface World {
   phase: Phase;
   /** Steps since the scurry was released. */
   runStep: number;
-  cols: number; rows: number;
-  solid: number[];            // 1 = solid, row-major
-  spawn: { x: number; y: number };
-  goal: { cx: number; cy: number };
+  cols: number; rows: number; layers: number;
+  /** One cell per (layer, row, column): 0 air, 1 solid, 2 crossing (air a squirrel may change layer from). */
+  cells: number[];
+  spawn: { x: number; y: number; z: number };
+  goals: { cx: number; cy: number; cz: number }[];
   nextId: number;
   spawned: number;
   squirrels: Squirrel[];
@@ -101,42 +116,54 @@ export interface World {
 
 const C = RULES.cell;
 
+export const Cell = { Air: 0, Solid: 1, Crossing: 2 } as const;
+
 export function createWorld(seed: number, _players: number): World {
-  const rows = LEVEL1.length, cols = LEVEL1[0].length;
-  const solid: number[] = [];
-  let spawn = { x: C / 2, y: 0 }, goal = { cx: cols - 1, cy: 0 };
-  LEVEL1.forEach((line, r) => [...line].forEach((ch, c) => {
-    solid.push(ch === '#' ? 1 : 0);
-    if (ch === 'S') spawn = { x: c * C + C / 2, y: (r + 1) * C };
-    if (ch === 'G') goal = { cx: c, cy: r };
-  }));
+  const layers = LEVEL1.length, rows = LEVEL1[0].length, cols = LEVEL1[0][0].length;
+  const cells: number[] = [];
+  let spawn = { x: C / 2, y: 0, z: 0 };
+  const goals: World['goals'] = [];
+  LEVEL1.forEach((layer, z) => layer.forEach((line, r) => [...line].forEach((ch, c) => {
+    cells.push(ch === '#' ? Cell.Solid : ch === '+' ? Cell.Crossing : Cell.Air);
+    if (ch === 'S') spawn = { x: c * C + C / 2, y: (r + 1) * C, z };
+    if (ch === 'G') goals.push({ cx: c, cy: r, cz: z });
+  })));
   return {
-    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, solid, spawn, goal,
+    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: [0, 0, 0], kills: 0, combos: 0, escaped: 0,
   };
 }
 
-/** Solid at a point? Outside the sides counts as solid (walls); above and below the level is air. */
-export function solidAt(w: World, x: number, y: number): boolean {
-  const cx = Math.floor(x / C), cy = Math.floor(y / C);
-  if (cx < 0 || cx >= w.cols) return true;
-  if (cy < 0 || cy >= w.rows) return false;
-  return w.solid[cy * w.cols + cx] === 1;
+/** The cell value at (column, row, layer); outside the level is air (above/below) or solid (sides). */
+export function cellAt(w: World, cx: number, cy: number, cz: number): number {
+  if (cx < 0 || cx >= w.cols) return Cell.Solid;
+  if (cy < 0 || cy >= w.rows || cz < 0 || cz >= w.layers) return Cell.Air;
+  return w.cells[(cz * w.rows + cy) * w.cols + cx];
 }
 
-export function cellSolid(w: World, cx: number, cy: number): boolean {
-  return solidAt(w, cx * C + C / 2, cy * C + C / 2);
+/** Solid at a point in a layer? Outside the sides counts as solid (walls); above and below the level is air. */
+export function solidAt(w: World, x: number, y: number, z: number): boolean {
+  return cellAt(w, Math.floor(x / C), Math.floor(y / C), z) === Cell.Solid;
 }
 
-/** Can a trap go in this cell? Empty, ground under it, not on the goal, no trap there, budget left. */
-export function canPlace(w: World, cx: number, cy: number): boolean {
+export function cellSolid(w: World, cx: number, cy: number, cz: number): boolean {
+  return cellAt(w, cx, cy, cz) === Cell.Solid;
+}
+
+/** A cell a squirrel can stand in: not solid, ground under it. Traps go here; the view aims at these. */
+export function standable(w: World, cx: number, cy: number, cz: number): boolean {
+  if (cx < 0 || cx >= w.cols || cy < 0 || cy >= w.rows || cz < 0 || cz >= w.layers) return false;
+  return !cellSolid(w, cx, cy, cz) && cellSolid(w, cx, cy + 1, cz);
+}
+
+/** Can a trap go in this cell? Standable, not on a goal or by the spawn, no trap there, budget left. */
+export function canPlace(w: World, cx: number, cy: number, cz: number): boolean {
   if (w.phase === 'done' || w.budget <= 0) return false;
-  if (cx < 0 || cx >= w.cols || cy < 0 || cy >= w.rows) return false;
-  if (cellSolid(w, cx, cy) || !cellSolid(w, cx, cy + 1)) return false;
-  if (cx === w.goal.cx && cy === w.goal.cy) return false;
-  if (Math.abs(cx * C + C / 2 - w.spawn.x) < C) return false;
-  return !w.traps.some((t) => t.cx === cx && t.cy === cy);
+  if (!standable(w, cx, cy, cz)) return false;
+  if (w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === cz)) return false;
+  if (cz === w.spawn.z && Math.abs(cx * C + C / 2 - w.spawn.x) < C) return false;
+  return !w.traps.some((t) => t.cx === cx && t.cy === cy && t.cz === cz);
 }
 
 export function canDropStone(w: World): boolean {
@@ -146,7 +173,7 @@ export function canDropStone(w: World): boolean {
 /** The trap whose cell a squirrel's feet are in, if any. */
 function trapUnder(w: World, s: Squirrel): Trap | undefined {
   const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
-  return w.traps.find((t) => t.cx === cx && t.cy === cy);
+  return w.traps.find((t) => t.cx === cx && t.cy === cy && t.cz === s.z);
 }
 
 function kill(w: World, s: Squirrel, cause: Cause): void {
@@ -178,13 +205,13 @@ function witness(w: World, victim: Squirrel): void {
   const r = RULES.witnessRange;
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.knows[kind] >= level) continue;
-    const dx = o.x - victim.x, dy = o.y - victim.y;
-    if (dx * dx + dy * dy <= r * r) { o.knows[kind] = level; o.learnStep = w.step; }
+    const dx = o.x - victim.x, dy = o.y - victim.y, dz = (o.z - victim.z) * RULES.layerReach;
+    if (dx * dx + dy * dy + dz * dz <= r * r) { o.knows[kind] = level; o.learnStep = w.step; }
   }
 }
 
-function trapAt(w: World, cx: number, cy: number): Trap | undefined {
-  return w.traps.find((t) => t.cx === cx && t.cy === cy);
+function trapAt(w: World, cx: number, cy: number, cz: number): Trap | undefined {
+  return w.traps.find((t) => t.cx === cx && t.cy === cy && t.cz === cz);
 }
 
 /**
@@ -199,12 +226,12 @@ function tryHop(w: World, s: Squirrel): boolean {
   if (next === here || next < 0 || next >= w.cols) return false;
   // The row it would end up on: this one, or the floor below if the ground ends here.
   let cy = Math.floor((s.y - 1) / C);
-  while (cy < w.rows - 1 && !cellSolid(w, next, cy + 1)) cy++;
-  const first = trapAt(w, next, cy);
+  while (cy < w.rows - 1 && !cellSolid(w, next, cy + 1, s.z)) cy++;
+  const first = trapAt(w, next, cy, s.z);
   if (!first || s.knows[first.kind] === 0) return false;
   const ids = [first.id];
   while (ids.length < s.knows[first.kind]) {
-    const t = trapAt(w, next + s.dir * ids.length, cy);
+    const t = trapAt(w, next + s.dir * ids.length, cy, s.z);
     if (!t || t.kind !== first.kind) break;
     ids.push(t.id);
   }
@@ -220,14 +247,14 @@ function tryHop(w: World, s: Squirrel): boolean {
 }
 
 function applyCommand(w: World, packed: number): void {
-  const { cmd, cx, cy } = unpack(packed);
+  const { cmd, cx, cy, cz } = unpack(packed);
   if (cmd === Cmd.Release && w.phase === 'prep') { w.phase = 'run'; return; }
-  if (cmd >= Cmd.PlaceSpikes && cmd <= Cmd.PlaceSeesaw && canPlace(w, cx, cy)) {
-    w.traps.push({ id: w.nextId++, kind: (cmd - 1) as TrapKind, cx, cy, reload: 0, firedStep: -1 });
+  if (cmd >= Cmd.PlaceSpikes && cmd <= Cmd.PlaceSeesaw && canPlace(w, cx, cy, cz)) {
+    w.traps.push({ id: w.nextId++, kind: (cmd - 1) as TrapKind, cx, cy, cz, reload: 0, firedStep: -1 });
     w.budget--;
   }
-  if (cmd === Cmd.DropStone && canDropStone(w) && cx < w.cols) {
-    w.stones.push({ id: w.nextId++, x: cx * C + C / 2, y: -RULES.stoneRadius, vy: 0, resting: 0 });
+  if (cmd === Cmd.DropStone && canDropStone(w) && cx < w.cols && cz < w.layers) {
+    w.stones.push({ id: w.nextId++, x: cx * C + C / 2, y: -RULES.stoneRadius, z: cz, vy: 0, resting: 0 });
     w.stoneReady = w.step + RULES.stoneCooldown;
   }
 }
@@ -239,8 +266,9 @@ function spawnSquirrels(w: World): void {
   const inWave = w.spawned % RULES.perWave;
   if (w.runStep !== wave * RULES.waveEvery + inWave * RULES.spawnEvery) return;
   w.squirrels.push({
-    id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
+    id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
+    crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1,
   });
   w.spawned++;
 }
@@ -259,19 +287,53 @@ function land(w: World, s: Squirrel): void {
   s.peakY = s.y;
 }
 
+/**
+ * Standing in the middle of a crossing cell it has not decided on yet, a squirrel picks a layer:
+ * stay, or one of the neighbouring layers that has a crossing in the same column. For now the pick
+ * is a coin toss (seeded), so the scurry spreads over all three layers; choosing on purpose is the
+ * route map's job (planned B-011). Returns true if it set off.
+ */
+function tryCross(w: World, s: Squirrel): boolean {
+  const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
+  if (cx === s.lastCross || cellAt(w, cx, cy, s.z) !== Cell.Crossing) return false;
+  const mid = cx * C + C / 2;
+  if (Math.abs(s.x - mid) > RULES.walkSpeed * SIM_DT) return false;
+  s.lastCross = cx;
+  const options = [s.z];
+  for (const dz of [-1, 1]) {
+    const z = s.z + dz;
+    for (let r = cy - 3; r <= cy + 3; r++) if (cellAt(w, cx, r, z) === Cell.Crossing && standable(w, cx, r, z)) { options.push(z); break; }
+  }
+  const to = options[Math.floor(nextRandom(w) * options.length)];
+  if (to === s.z) return false;
+  let ry = cy - 3;
+  while (cellAt(w, cx, ry, to) !== Cell.Crossing) ry++;
+  s.state = 'cross';
+  s.x = mid;
+  s.crossFrom = s.z; s.crossTo = to; s.crossT = 0;
+  s.crossY0 = s.y; s.crossY1 = (ry + 1) * C;
+  return true;
+}
+
 function moveSquirrel(w: World, s: Squirrel): void {
   const hw = RULES.halfWidth;
   if (s.state === 'walk') {
-    if (!solidAt(w, s.x, s.y + 1)) { s.state = 'air'; s.peakY = s.y; return; }
+    if (!solidAt(w, s.x, s.y + 1, s.z)) { s.state = 'air'; s.peakY = s.y; return; }
+    if (tryCross(w, s)) return;
     if (tryHop(w, s)) return;
     const ahead = s.x + s.dir * (hw + 1);
     if (Math.floor(ahead / C) < 0 || Math.floor(ahead / C) >= w.cols) { s.dir = s.dir === 1 ? -1 : 1; return; }
-    if (solidAt(w, ahead, s.y - 1)) { s.state = 'climb'; return; }
+    if (solidAt(w, ahead, s.y - 1, s.z)) { s.state = 'climb'; return; }
     s.x += s.dir * RULES.walkSpeed * SIM_DT;
+  } else if (s.state === 'cross') {
+    s.crossT++;
+    s.y = s.crossY0 + ((s.crossY1 - s.crossY0) * s.crossT) / RULES.crossSteps;
+    if (s.crossT * 2 >= RULES.crossSteps) s.z = s.crossTo;
+    if (s.crossT >= RULES.crossSteps) { s.y = s.crossY1; s.state = 'walk'; s.peakY = s.y; }
   } else if (s.state === 'climb') {
-    if (solidAt(w, s.x, s.y - RULES.height - 1)) { s.dir = s.dir === 1 ? -1 : 1; s.state = 'air'; s.peakY = s.y; return; }
+    if (solidAt(w, s.x, s.y - RULES.height - 1, s.z)) { s.dir = s.dir === 1 ? -1 : 1; s.state = 'air'; s.peakY = s.y; return; }
     s.y -= RULES.climbSpeed * SIM_DT;
-    if (!solidAt(w, s.x + s.dir * (hw + 1), s.y - 1)) {
+    if (!solidAt(w, s.x + s.dir * (hw + 1), s.y - 1, s.z)) {
       // Over the top: step onto the ledge.
       s.y = Math.round(s.y / C) * C;
       s.x += s.dir * (hw + 2);
@@ -281,11 +343,11 @@ function moveSquirrel(w: World, s: Squirrel): void {
   } else if (s.state === 'air') {
     s.vy += RULES.gravity * SIM_DT;
     const nx = s.x + s.vx * SIM_DT;
-    if (solidAt(w, nx + Math.sign(s.vx) * hw, s.y - 1)) s.vx = 0; else s.x = nx;
-    if (s.vy < 0 && solidAt(w, s.x, s.y - RULES.height + s.vy * SIM_DT)) s.vy = 0; // bump the head
+    if (solidAt(w, nx + Math.sign(s.vx) * hw, s.y - 1, s.z)) s.vx = 0; else s.x = nx;
+    if (s.vy < 0 && solidAt(w, s.x, s.y - RULES.height + s.vy * SIM_DT, s.z)) s.vy = 0; // bump the head
     s.y += s.vy * SIM_DT;
     s.peakY = Math.min(s.peakY, s.y);
-    if (s.vy > 0 && solidAt(w, s.x, s.y)) land(w, s);
+    if (s.vy > 0 && solidAt(w, s.x, s.y, s.z)) land(w, s);
     else if (s.y > w.rows * C + 200) kill(w, s, Cause.Void);
   }
 }
@@ -320,10 +382,10 @@ function moveStones(w: World): void {
     st.vy += RULES.gravity * SIM_DT;
     st.y += st.vy * SIM_DT;
     for (const s of w.squirrels) {
-      if (s.state === 'dead' || s.state === 'safe') continue;
+      if (s.state === 'dead' || s.state === 'safe' || s.z !== st.z) continue;
       if (Math.abs(s.x - st.x) < r + RULES.halfWidth && st.y + r > s.y - RULES.height && st.y - r < s.y) kill(w, s, Cause.Stone);
     }
-    if (solidAt(w, st.x, st.y + r)) { st.y = Math.floor((st.y + r) / C) * C - r; st.vy = 0; st.resting = 1; }
+    if (solidAt(w, st.x, st.y + r, st.z)) { st.y = Math.floor((st.y + r) / C) * C - r; st.vy = 0; st.resting = 1; }
     else if (st.y > w.rows * C + 200) st.resting = RULES.stoneLife;
   }
   w.stones = w.stones.filter((st) => st.resting < RULES.stoneLife);
@@ -340,7 +402,8 @@ export function stepWorld(world: World, inputs: number[]): void {
       if (s.state === 'dead' || s.state === 'safe') continue;
       moveSquirrel(w, s);
       trapsAct(w, s);
-      if ((s.state === 'walk' || s.state === 'climb') && Math.floor(s.x / C) === w.goal.cx && Math.floor((s.y - 1) / C) === w.goal.cy) {
+      const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
+      if ((s.state === 'walk' || s.state === 'climb') && w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === s.z)) {
         s.state = 'safe';
         w.escaped++;
         for (let k = 0; k < w.memory.length; k++) w.memory[k] = Math.max(w.memory[k], s.knows[k]); // the whole flock now knows

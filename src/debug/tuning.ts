@@ -12,18 +12,25 @@ interface Slider { id: string; no: string; en: string; min: number; max: number;
 
 const SLIDERS: Slider[] = [
   { id: 'light', no: 'Lys (%)', en: 'Light (%)', min: 0, max: 100, step: 1, def: 45 },
-  { id: 'squirrelSize', no: 'Ekornstørrelse (%)', en: 'Squirrel size (%)', min: 50, max: 200, step: 5, def: 100 },
+  { id: 'squirrelSize', no: 'Ekornstørrelse (%)', en: 'Squirrel size (%)', min: 50, max: 250, step: 5, def: 130 },
   { id: 'markSize', no: 'Læringsmerke (%)', en: 'Learning mark (%)', min: 0, max: 250, step: 5, def: 150 },
   { id: 'gore', no: 'Søl', en: 'Gore', min: 0, max: 3, step: 0.25, def: 1 },
-  { id: 'groundDepth', no: 'Bakkens dybde (R for å se)', en: 'Ground depth (R to see)', min: 4, max: 40, step: 1, def: 16 },
+  { id: 'layerGap', no: 'Avstand mellom lag (R for å se)', en: 'Gap between layers (R to see)', min: 4, max: 40, step: 1, def: 15 },
+  { id: 'layerFill', no: 'Lagenes tykkelse, resten er grøft (%)', en: 'Layer thickness, the rest is trench (%)', min: 30, max: 100, step: 5, def: 60 },
+  { id: 'curveAmp', no: 'Svinger: hvor langt lagene bøyer (dm)', en: 'Bends: how far the layers swing (dm)', min: 0, max: 60, step: 1, def: 44 },
+  { id: 'curveLen', no: 'Svinger: lengde på en hel S (ruter)', en: 'Bends: length of one full S (cells)', min: 10, max: 200, step: 5, def: 60 },
+  { id: 'curvePinch', no: 'Svinger: lagene samles ved kryss (%)', en: 'Bends: layers draw together at crossings (%)', min: 0, max: 90, step: 5, def: 15 },
   { id: 'camFov', no: 'Kamera: synsvinkel (°)', en: 'Camera: field of view (°)', min: 15, max: 75, step: 1, def: 40 },
-  { id: 'camHeight', no: 'Kamera: høyde', en: 'Camera: height', min: 0, max: 120, step: 1, def: 46 },
-  { id: 'camDist', no: 'Kamera: avstand', en: 'Camera: distance', min: 60, max: 400, step: 5, def: 145 },
-  { id: 'camLook', no: 'Kamera: ser mot høyde', en: 'Camera: look-at height', min: 0, max: 80, step: 1, def: 34 },
+  { id: 'camHeight', no: 'Kamera: høyde', en: 'Camera: height', min: 0, max: 200, step: 1, def: 95 },
+  { id: 'camDist', no: 'Kamera: avstand', en: 'Camera: distance', min: 60, max: 500, step: 5, def: 200 },
+  { id: 'camLook', no: 'Kamera: ser mot høyde', en: 'Camera: look-at height', min: 0, max: 80, step: 1, def: 18 },
+  { id: 'camTurnMax', no: 'Kamera: største dreiing (°)', en: 'Camera: largest turn (°)', min: 0, max: 85, step: 5, def: 85 },
 ];
 
 const KEY = `${STORAGE}.tuning.v1`;
 const values: Record<string, number> = load();
+// Picks from earlier sessions reach tuning-picks.json too, as soon as the game loads on the dev server.
+if (Object.keys(values).length) save();
 
 function load(): Record<string, number> {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; }
@@ -31,6 +38,11 @@ function load(): Record<string, number> {
 
 function save(): void {
   try { localStorage.setItem(KEY, JSON.stringify(values)); } catch { /* private window: values live until reload */ }
+  // On the dev server the picks also go to tuning-picks.json in the project folder (see
+  // vite.config.ts), so Claude can read them and make them the defaults. Only the changed sliders.
+  if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
+    fetch('/__tuning', { method: 'POST', body: JSON.stringify(values) }).catch(() => { /* no dev server */ });
+  }
 }
 
 export function tune(id: string): number {

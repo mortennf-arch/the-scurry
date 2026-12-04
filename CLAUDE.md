@@ -5,13 +5,15 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 ## Language
 - Chat with Morten in Norwegian. Story and worldbuilding talk in English.
 - Code, code comments and ARCHITECTURE.md in English. GDD, beslutningslogg and backlog in Norwegian.
-- Player-facing text always through `L('norsk', 'English')`; the English must read naturally.
+- Player-facing text always through `L('norsk', 'English')`; the English must read naturally. The game runs in English (B-007); `#no` switches to Norwegian.
+- When talking to Morten (in Norwegian), name things in the game by their English in-game names (Spike pit, Rock, Snap trap, layer names, etc.).
 
 ## Code rules
 - Game code reads actions (`src/input/actions.ts`), never keys or buttons. The mouse is the main input (B-004); it goes through actions too (`src/input/mouse.ts`), and the sim only sees a command plus a level cell.
 - `src/core` is the simulation: no three.js, no DOM, no `Math.random()`, no `Math.sin/cos/atan2/exp/pow/hypot` (use `M` from `dmath.ts`), no wall-clock time. Randomness via `nextRandom(world)`. The simulation only sees packed inputs.
 - Presentation may use its own random and native maths, but never writes to the world.
 - New look/feel values go in the F2 panel (`src/debug/tuning.ts`) from the first draft, so Morten can judge them on his own screen. His picks become the defaults.
+- On the dev server every F2 change is also saved to `tuning-picks.json` in the project folder (gitignored). When Morten says his values are set, read that file on his PC (D:\Claude-TheScurry) and make the values the defaults; don't ask him to type them.
 - localStorage keys start with `STORAGE` from `src/config.ts`.
 
 ## Versions and decisions
@@ -25,5 +27,5 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 One main line (`main`). At most one test branch at a time. Talk to Morten about B-numbers, never branch names.
 
 ## 3D
-- three.js draws everything (`src/view`). The simulation stays 2D: x along the level, y up/down. Depth (z) is presentation only.
+- three.js draws everything (`src/view`). The simulation is a grid three layers deep (B-005): x along the level, y up/down, smooth; the layer is a whole number (0 = front). How far apart the layers sit on screen is presentation only.
 - Grey boxes first. Models come from Blender as glTF (`.glb`) later, once the grey box is fun. Blender renders always on the RTX 4090 (see `oppskrift.md`).

@@ -1,10 +1,10 @@
 # Architecture
 
-Version 0.1 – 02.12.2026. Living document in English; update it when the structure changes.
+Version 0.2 – 04.12.2026. Living document in English; update it when the structure changes.
 
 ## Stack
 - **three.js (0.170) + TypeScript**, bundled with Vite into one self-contained `dist/index.html` (single-file build).
-- Side-scroller that looks 3D: a perspective camera looks at the play plane from the side. The simulation is 2D (x along the level, y down in sim units); the view maps it to metres (`UNIT = 1/100`) on the plane z = 0. Depth is presentation only.
+- Side-scroller with depth: a raised perspective camera looks at the level from the side. The simulation is a grid three layers deep (B-005): x along the level and y down are smooth sim units, the layer is a whole number (0 = front). The view maps sim units to metres (`UNIT = 1/100`) and puts each layer `layerGap` further back; that gap is presentation only.
 - Runs in the browser. A desktop build (Electron/Tauri for Steam) can wrap it later; keep game logic portable.
 
 ## Principles
@@ -27,16 +27,31 @@ Version 0.1 – 02.12.2026. Living document in English; update it when the struc
 | `tools/lib/env.cjs` | Starts Vite through node; GPU flags for Chromium (`glArgs`) |
 | `tools/determinism/` | Determinism check, tapes, expected hashes |
 
+## Level, layers and movement (B-005)
+- `World.cells` holds one value per (layer, row, column): air, solid, or crossing (air a squirrel may change layer from). All reads go through `cellAt` / `solidAt` / `standable`. Level data: `src/data/level1.ts`, one string grid per layer.
+- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-011) replaces it.
+- Traps and stones belong to one layer. Witnessing counts a layer apart as `RULES.layerReach` sim units.
+- Planned next (see the architecture doc of 04.12 and backlog): materials and digging, a route map the flock chooses on and the player sees, abilities that open moves, and traps as data with tags.
+
+## Aiming with the mouse (B-005)
+The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it, a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).
+
+## Bends (B-008)
+On screen each layer's depth is a function of x: `toZ(layer, x)` = an S-curve (`curveAmp`, `curveLen`) minus `layer × gapAt(x)`, where the gap pinches near crossing columns (`curvePinch`). Boxes and everything on a layer turn with the path (`yawAt`). Picking reads the hit box's instance id back to its cell, so it stays exact on curves. The sim still has three straight layers.
+
+## Camera (B-006)
+Each layer is a slab `layerGap × layerFill` deep with an open trench to the next; crossings are bridges. The player turns the camera around the middle of the level (middle-drag or Z/X, C resets), limited by `camTurnMax`. Presentation only; the sim never sees the camera.
+
 ## Input
 Player 1: keyboard A (WASD + space) and gamepad 1. Player 2: keyboard B (arrows + enter) and gamepad 2. With one player, every device drives player 1.
 
 ## Build, version and checks
 - `npm run build`: `tsc --noEmit`, then Vite to `dist/`. Works the same on Windows and Linux.
 - `vite.config.ts` reads the newest `## B-NNN` in `docs/beslutningslogg.md` plus the Oslo build time into `__BUILD__`; the game shows it on screen. The dev server reads it at start, so restart it after pulling.
+- F2 picks: on the dev server, `src/debug/tuning.ts` posts the changed sliders to `/__tuning`, and a small plugin in `vite.config.ts` writes them to `tuning-picks.json` (gitignored). Claude reads that file on the tester's PC and moves the picks into the slider defaults.
 - `npm run check` (`tools/determinism/check.cjs [chromium|firefox|webkit] [--write]`): plays all tapes and compares world hashes with `expected.json`. Run in all three engines before merging. `npm run setup:tools` installs Playwright (kept out of package.json).
 - GitHub Actions is not used by default; checks run locally (on the PC) before merging.
 
 ## Open technical questions
-- Mouse input: open (see beslutningslogg). If added, it becomes an action like the rest, and the pointer position is packed into the sim input as a grid cell, never as raw pixels.
 - Assets: Blender -> glTF (`.glb`) loaded as separate files (not inlined) once models exist; the single-file build may need to change then.
 - Co-op/PvP later: keep the world plain data and the inputs packed, so lockstep or rollback stays possible.
