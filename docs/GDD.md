@@ -1,7 +1,7 @@
 # Game Design Document
 
 **Navn:** The Scurry *(arbeidstittel; navnet brukes av flere småspill, sjekk før det blir offentlig)*
-**Versjon:** 0.1 – 02.12.2026
+**Versjon:** 0.2 – 04.12.2026
 **Status:** Idé. Det som faktisk er valgt, står i beslutningsloggen; dette dokumentet beskriver hva spillet *er*.
 
 ## Pitch
@@ -69,6 +69,40 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Vold: tegneserie med litt søl (detaljer senere).
 - Figurer og feller lages i Blender etter hvert (glTF). Gråboks først.
 - Ikke piksler, ikke chiptune.
+
+## Retning fra idémyldring (04.12.2026)
+
+*Retning, ikke beslutning. Morten likte dette i idémyldringen; hver del blir en B-beslutning først når den bygges og testes.*
+
+**Roller.** Spilleren er skurken. Flokken er heltene som bare vil hjem.
+
+**Våpenkappløp (to talenttrær per run).**
+- Spilleren bygger et talenttre innenfor én run, med grener som Mekanisk, Kinetisk, Elektro/kjemi, Magi og kanskje Natur.
+- Flokken har sitt eget tre, skjult for spilleren. Den svarer på fellene med utstyr: gummistøvler mot strøm, hjelm mot klubbe, fallskjerm eller jetpack mot store groper.
+- **Hvert motsvar åpner en ny svakhet** (hjelm → magnet, gummistøvler → tunge i vann, jetpack → takvifte). Ellers slutter fellene bare å virke.
+- Flokken får motsvar fra det **rømlingene så**. Ingen rømlinger, ingen ny kunnskap. Spilleren kan villede dem ved å vise rømlinger en felle som ikke skal brukes igjen.
+- Valuta: spilleren får talentpoeng for drap, mer for kreative drap (pilar 2). Flokken får nøtter fra ekorn som kommer hjem.
+- Motsvar er hjemmelagde først og blir bedre (papphjelm → tekopp → stålhjelm), så spilleren ser at flokken lærer og har tid til å svare.
+- Hver flokk kan ha en personlighet (ingeniører, tøffinger, listige) som styrer hvilke motsvar den velger.
+- Motsvar kommer **i tillegg til** B-004-læringen (hoppe over kjente feller).
+
+**Permanent progresjon (pilar 4).** Nye talenter og grener låses opp permanent og havner i potten spilleren trekker fra i hver run. De skal være verdt noe og vanskelige å få, for eksempel knyttet til bragder («drep fem med én kjedereaksjon»).
+
+**Brettene.**
+- Ett nytt brett per steg i en run.
+- Hvert brett er et nettverk av veier som deler seg: oppoverbakker, trær, kløfter, tunneler.
+- Utstyret til flokken gir nye **bevegelser** som åpner nye ruter: fallskjerm ned til en lavere gren, klatre i trær og bygge bro, grave under feller, gli som flygeekorn, svømme på et blad. Hver bevegelse har et synlig svar i spillerens tre (sage treet, brenne brua, oversvømme tunnelen).
+- Flokken velger vei og husker hvor mange døde. Speidere går først. Spilleren kan få dem til å snu eller lukke en vei.
+- Verden er ødeleggbar (simuleringen er et rutenett, så graving er å fjerne ruter). Endringer, som broer og tunneler, blir værende mellom bølgene på samme brett.
+- Mulige ruter vises på brettet, så spilleren ser trusselen, men ikke hva flokken velger.
+- Målet er at flokken etter hvert blir «irriterende» å spille mot fordi den kan så mye, men alltid på en måte spilleren skjønner.
+- Senere: autogenererte brett av håndlagde biter som skjøtes etter et frø (deterministisk, kan deles som kode).
+
+**3D.** Ekte 3D med modeller, animasjon og synlige oppgraderinger, men spilt som 2,5D. Simuleringen forblir 2D.
+
+**Foreslått rekkefølge** (hvert trinn spillbart, kutt det som ikke er gøy i gråboks): 1) graving og ødeleggbar bakke, 2) to veier og flokken som velger, 3) ett lite talenttre med motsvar, 4) skjøtede brett.
+
+**Omfangsvarsel.** Alt over er til sammen et stort spill. Hver felle krever nå tre ting (felle, motsvar, svakhet) pluss modeller.
 
 ## Idébank (ikke planlagt)
 
