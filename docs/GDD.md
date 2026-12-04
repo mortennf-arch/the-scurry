@@ -37,6 +37,13 @@ Alle beslutninger måles mot disse (Morten sa ja 02.12.2026).
 
 Usynlig gudehånd som plasserer ting, eventuelt en slags rottefanger-figur. Ikke bestemt.
 
+## Plattform
+
+PC-spill på Steam (Windows først), bygget med webteknologi (Morten 04.12.2026). Spillet utvikles og testes i nettleseren (three.js, B-001), og pakkes som et vanlig program med Electron eller Tauri til Steam. Spilleren laster ned og starter det som et hvilket som helst PC-spill.
+- Nettleseren er verktøyet vårt: rask testløkke, spillbare lenker uten installasjon, og determinismesjekk i flere nettlesere.
+- Ytelsen måles mot vanlige spiller-PC-er, ikke utviklings-PC-en.
+- Vurderes på nytt bare hvis 3D-piloten (ett ekorn hele veien inn i spillet) viser at three.js blir for tungvint. Alternativet er da Godot.
+
 ## Kontroller
 
 Mus (B-004). Tastatur og spillkontroller er støttet i koden og kan få en markør senere. Primært én spiller, men arkitekturen skal tåle co-op og kanskje PvP senere.
