@@ -1,4 +1,5 @@
 import { LEVEL1 } from '../data/level1';
+import { MATERIALS } from '../data/materials';
 import { SIM_DT } from '../config';
 import { nextRandom } from './rng';
 import { Cmd, unpack } from './simInput';
@@ -44,6 +45,11 @@ export const RULES = {
   hopStretch: 60,        // extra upward speed per extra trap in the row being hopped
   maxLevel: 6,           // how deep a squirrel's knowledge of one trap kind can go
   comboWindow: 4 * 60,   // a death within this many steps of another trap's touch is a combo
+  digBudget: 20,         // cells the player may dig per round (B-010)
+  descendSpeed: 22,      // a squirrel that knows falls climbs down a deadly drop this slowly
+  diggerAt: 2,           // the flock sends Diggers once it knows falls this deep
+  diggerEvery: 4,        // then every this-many-th squirrel is a Digger
+  digWork: 75,           // steps a Digger works on one cell before it gives way
 } as const;
 
 /** How many layers deep every level is. */
@@ -56,7 +62,13 @@ export type TrapKind = (typeof TrapKind)[keyof typeof TrapKind];
 export const Cause = { Spikes: 0, Snap: 1, Seesaw: 2, Fall: 3, Stone: 4, Void: 5 } as const;
 export type Cause = (typeof Cause)[keyof typeof Cause];
 
-export type SquirrelState = 'walk' | 'climb' | 'air' | 'cross' | 'dead' | 'safe';
+/**
+ * What a squirrel (and the flock) can know, one entry each in Squirrel.knows and World.memory: the
+ * three trap kinds, then falls (B-010). The index equals the Cause of the death that teaches it.
+ */
+export const KNOW_KINDS = 4;
+
+export type SquirrelState = 'walk' | 'climb' | 'descend' | 'dig' | 'air' | 'cross' | 'dead' | 'safe';
 
 export interface Squirrel {
   id: number;
@@ -70,7 +82,8 @@ export interface Squirrel {
   peakY: number;
   /**
    * What it knows, per trap kind (index = TrapKind): 0 = nothing, n = it hops a row of up to n
-   * traps of that kind.
+   * traps of that kind. Index 3 is falls: 1 or more = it climbs down a deadly drop instead of
+   * jumping (state 'descend').
    */
   knows: number[];
   /** Step at which it last learned something (-1 = never); the view flashes on it. */
@@ -84,6 +97,10 @@ export interface Squirrel {
   crossFrom: number; crossTo: number; crossT: number; crossY0: number; crossY1: number;
   /** Column of the crossing it last used or passed up, so it decides once per crossing. */
   lastCross: number;
+  /** A Digger carries a spade: at a deadly drop it digs its way down instead (B-010). */
+  digger: boolean;
+  /** Steps worked on the cell under its feet (state 'dig'). */
+  digT: number;
 }
 
 export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number }
@@ -98,8 +115,12 @@ export interface World {
   /** Steps since the scurry was released. */
   runStep: number;
   cols: number; rows: number; layers: number;
-  /** One cell per (layer, row, column): 0 air, 1 solid, 2 crossing (air a squirrel may change layer from). */
+  /** One cell per (layer, row, column): the index of its material in MATERIALS (src/data/materials.ts). */
   cells: number[];
+  /** Goes up by one every time a cell changes, so the view knows when to rebuild the ground. */
+  terrainRev: number;
+  /** Cells the player may still dig this round. */
+  digsLeft: number;
   spawn: { x: number; y: number; z: number };
   goals: { cx: number; cy: number; cz: number }[];
   nextId: number;
@@ -109,14 +130,17 @@ export interface World {
   budget: number;
   stones: Stone[];
   stoneReady: number;         // step at which the next stone may drop
-  /** The flock's memory: the deepest knowledge of each trap kind that has escaped (see Squirrel.knows). */
+  /** The flock's memory: the deepest knowledge of each kind that has escaped (see Squirrel.knows). */
   memory: number[];
   kills: number; combos: number; escaped: number;
 }
 
 const C = RULES.cell;
 
-export const Cell = { Air: 0, Solid: 1, Crossing: 2 } as const;
+/** Cell values, as indices into MATERIALS. */
+export const Cell = { Air: 0, Dirt: 1, Crossing: 2, Bedrock: 3 } as const;
+const SOLID = MATERIALS.map((m) => m.solid);
+const DIGGABLE = MATERIALS.map((m) => m.diggable);
 
 export function createWorld(seed: number, _players: number): World {
   const layers = LEVEL1.length, rows = LEVEL1[0].length, cols = LEVEL1[0][0].length;
@@ -124,31 +148,55 @@ export function createWorld(seed: number, _players: number): World {
   let spawn = { x: C / 2, y: 0, z: 0 };
   const goals: World['goals'] = [];
   LEVEL1.forEach((layer, z) => layer.forEach((line, r) => [...line].forEach((ch, c) => {
-    cells.push(ch === '#' ? Cell.Solid : ch === '+' ? Cell.Crossing : Cell.Air);
+    const m = MATERIALS.findIndex((mat) => mat.char === ch);
+    cells.push(m < 0 ? Cell.Air : m); // S and G stand in air
     if (ch === 'S') spawn = { x: c * C + C / 2, y: (r + 1) * C, z };
     if (ch === 'G') goals.push({ cx: c, cy: r, cz: z });
   })));
   return {
-    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, spawn, goals,
+    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
-    memory: [0, 0, 0], kills: 0, combos: 0, escaped: 0,
+    memory: new Array(KNOW_KINDS).fill(0), kills: 0, combos: 0, escaped: 0,
   };
 }
 
-/** The cell value at (column, row, layer); outside the level is air (above/below) or solid (sides). */
+/** The cell value at (column, row, layer); outside the level is air (above/below) or bedrock (sides). */
 export function cellAt(w: World, cx: number, cy: number, cz: number): number {
-  if (cx < 0 || cx >= w.cols) return Cell.Solid;
+  if (cx < 0 || cx >= w.cols) return Cell.Bedrock;
   if (cy < 0 || cy >= w.rows || cz < 0 || cz >= w.layers) return Cell.Air;
   return w.cells[(cz * w.rows + cy) * w.cols + cx];
 }
 
 /** Solid at a point in a layer? Outside the sides counts as solid (walls); above and below the level is air. */
 export function solidAt(w: World, x: number, y: number, z: number): boolean {
-  return cellAt(w, Math.floor(x / C), Math.floor(y / C), z) === Cell.Solid;
+  return SOLID[cellAt(w, Math.floor(x / C), Math.floor(y / C), z)];
 }
 
 export function cellSolid(w: World, cx: number, cy: number, cz: number): boolean {
-  return cellAt(w, cx, cy, cz) === Cell.Solid;
+  return SOLID[cellAt(w, cx, cy, cz)];
+}
+
+/** Every change to the level goes through here, so the view (and later the route map) can rebuild. */
+function setCell(w: World, cx: number, cy: number, cz: number, value: number): void {
+  if (cx < 0 || cx >= w.cols || cy < 0 || cy >= w.rows || cz < 0 || cz >= w.layers) return;
+  w.cells[(cz * w.rows + cy) * w.cols + cx] = value;
+  w.terrainRev++;
+}
+
+/** Is this cell made of something that can be dug (inside the level)? */
+export function diggable(w: World, cx: number, cy: number, cz: number): boolean {
+  if (cx < 0 || cx >= w.cols || cy < 0 || cy >= w.rows || cz < 0 || cz >= w.layers) return false;
+  return DIGGABLE[cellAt(w, cx, cy, cz)];
+}
+
+/**
+ * Can the player dig this cell now? Diggable, digs left, and not the ground under a trap or a goal
+ * (they would hang in the air).
+ */
+export function canDig(w: World, cx: number, cy: number, cz: number): boolean {
+  if (w.phase === 'done' || w.digsLeft <= 0 || !diggable(w, cx, cy, cz)) return false;
+  if (w.goals.some((g) => g.cx === cx && g.cy === cy - 1 && g.cz === cz)) return false;
+  return !w.traps.some((t) => t.cx === cx && t.cy === cy - 1 && t.cz === cz);
 }
 
 /** A cell a squirrel can stand in: not solid, ground under it. Traps go here; the view aims at these. */
@@ -196,16 +244,21 @@ function kill(w: World, s: Squirrel, cause: Cause): void {
  *     row still kills, but each extra trap only buys a few more deaths before they adapt.
  *  3. Knowledge only reaches the rest of the flock when a squirrel that knows escapes: from then
  *     on every new squirrel is born knowing (World.memory). So a witness is worth hunting down.
- * Deaths by falls and rocks teach nothing; those are the player's safe tools.
+ * Falls teach too (B-010), since the player now digs the holes: a squirrel that knows falls climbs
+ * down a deadly drop slowly instead of jumping, and once the flock knows falls diggerAt deep it
+ * sends Diggers. Rocks still teach nothing; the rock is the one tool that always works.
  */
 function witness(w: World, victim: Squirrel): void {
-  if (victim.cause > Cause.Seesaw) return;
+  if (victim.cause > Cause.Fall) return;
   const kind = victim.cause;
   const level = Math.min(RULES.maxLevel, victim.knows[kind] + 1);
   const r = RULES.witnessRange;
+  // A fall is seen where it started (at the edge), not at the bottom of the hole.
+  const vy = kind === Cause.Fall ? victim.peakY : victim.y;
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.knows[kind] >= level) continue;
-    const dx = o.x - victim.x, dy = o.y - victim.y, dz = (o.z - victim.z) * RULES.layerReach;
+    if (kind === Cause.Fall && o.state === 'air') continue; // already falling: too late to learn that one
+    const dx = o.x - victim.x, dy = o.y - vy, dz = (o.z - victim.z) * RULES.layerReach;
     if (dx * dx + dy * dy + dz * dz <= r * r) { o.knows[kind] = level; o.learnStep = w.step; }
   }
 }
@@ -257,6 +310,10 @@ function applyCommand(w: World, packed: number): void {
     w.stones.push({ id: w.nextId++, x: cx * C + C / 2, y: -RULES.stoneRadius, z: cz, vy: 0, resting: 0 });
     w.stoneReady = w.step + RULES.stoneCooldown;
   }
+  if (cmd === Cmd.Dig && canDig(w, cx, cy, cz)) {
+    setCell(w, cx, cy, cz, Cell.Air);
+    w.digsLeft--;
+  }
 }
 
 function spawnSquirrels(w: World): void {
@@ -265,10 +322,11 @@ function spawnSquirrels(w: World): void {
   const wave = Math.floor(w.spawned / RULES.perWave);
   const inWave = w.spawned % RULES.perWave;
   if (w.runStep !== wave * RULES.waveEvery + inWave * RULES.spawnEvery) return;
+  const digger = w.memory[Cause.Fall] >= RULES.diggerAt && w.spawned % RULES.diggerEvery === 0;
   w.squirrels.push({
     id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
-    crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1,
+    crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0,
   });
   w.spawned++;
 }
@@ -323,8 +381,31 @@ function moveSquirrel(w: World, s: Squirrel): void {
     if (tryHop(w, s)) return;
     const ahead = s.x + s.dir * (hw + 1);
     if (Math.floor(ahead / C) < 0 || Math.floor(ahead / C) >= w.cols) { s.dir = s.dir === 1 ? -1 : 1; return; }
+    if (atDeadlyEdge(w, s, ahead)) {
+      const cx = Math.floor(s.x / C), cy = Math.floor(s.y / C);
+      if (s.digger && diggable(w, cx, cy, s.z)) { s.state = 'dig'; s.digT = 0; return; }
+      // A Digger at work here: wait for the stairs rather than climb down the wall it is digging away.
+      if (w.squirrels.some((o) => o.state === 'dig' && o.z === s.z && Math.abs(Math.floor(o.x / C) - cx) <= 1)) return;
+      if (s.knows[Cause.Fall] > 0) {
+        // Over the edge, hugging the wall it came from.
+        s.x = (s.dir === 1 ? (cx + 1) * C : cx * C) + s.dir * (hw + 1);
+        s.state = 'descend';
+        return;
+      }
+    }
     if (solidAt(w, ahead, s.y - 1, s.z)) { s.state = 'climb'; return; }
     s.x += s.dir * RULES.walkSpeed * SIM_DT;
+  } else if (s.state === 'descend') {
+    // Climbing down slowly. If the wall it holds is dug away, it falls from where it is.
+    if (!solidAt(w, s.x - s.dir * (hw + 2), s.y + 1, s.z)) { s.state = 'air'; s.peakY = s.y; return; }
+    s.y += RULES.descendSpeed * SIM_DT;
+    s.peakY = s.y;
+    if (solidAt(w, s.x, s.y, s.z)) { s.y = Math.floor(s.y / C) * C; s.state = 'walk'; }
+  } else if (s.state === 'dig') {
+    // A Digger works on the cell under its feet; when it gives way, it drops one cell and goes on.
+    const cx = Math.floor(s.x / C), cy = Math.floor(s.y / C);
+    if (!diggable(w, cx, cy, s.z)) { s.state = 'walk'; return; } // dug away by the player, or bedrock
+    if (++s.digT >= RULES.digWork) { setCell(w, cx, cy, s.z, Cell.Air); s.state = 'air'; s.peakY = s.y; }
   } else if (s.state === 'cross') {
     s.crossT++;
     s.y = s.crossY0 + ((s.crossY1 - s.crossY0) * s.crossT) / RULES.crossSteps;
@@ -352,8 +433,20 @@ function moveSquirrel(w: World, s: Squirrel): void {
   }
 }
 
+/**
+ * Is the squirrel at the edge of a drop that would kill it? `ahead` is the point just in front of
+ * it; the drop is measured in that column, down to the first solid cell.
+ */
+function atDeadlyEdge(w: World, s: Squirrel, ahead: number): boolean {
+  if (solidAt(w, ahead, s.y + 1, s.z)) return false;
+  const cx = Math.floor(ahead / C);
+  let cy = Math.floor(s.y / C);
+  while (cy < w.rows && !cellSolid(w, cx, cy, s.z)) cy++;
+  return cy * C - s.y > RULES.deadlyFall;
+}
+
 function trapsAct(w: World, s: Squirrel): void {
-  if (s.state === 'dead' || s.state === 'safe' || s.state === 'climb') return;
+  if (s.state === 'dead' || s.state === 'safe' || s.state === 'climb' || s.state === 'descend') return;
   const t = trapUnder(w, s);
   if (!t || s.hop.includes(t.id)) return;
   if (t.kind === TrapKind.Spikes) {

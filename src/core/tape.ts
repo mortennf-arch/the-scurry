@@ -9,7 +9,7 @@ import { createWorld, stepWorld, type World } from './world';
 // TAPE_RULES is the version of the game rules. When a change to src/core alters how the game plays
 // (on purpose), bump it, re-record or --write the expected hashes, and log it as a B-entry.
 
-export const TAPE_RULES = 5;
+export const TAPE_RULES = 6;
 
 export interface Tape {
   rules: number;
@@ -44,8 +44,8 @@ export function syntheticTape(seed: number, players: number, steps: number): Tap
   const rnd = () => ((s = Math.imul(s ^ (s >>> 13), 0x5bd1e995) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
   const inputs: number[][] = [];
   for (let i = 0; i < steps; i++) {
-    // Now and then a command at a random cell: traps, stones and an early release.
-    inputs.push(Array.from({ length: players }, () => (i % 37 === 0 ? pack({ cmd: (1 + Math.floor(rnd() * 5)) as Cmd, cx: Math.floor(rnd() * 60), cy: rnd() < 0.6 ? 12 + Math.floor(rnd() * 5) : Math.floor(rnd() * 20), cz: Math.floor(rnd() * 3) }) : 0)));
+    // Now and then a command at a random cell: traps, stones, digging and an early release.
+    inputs.push(Array.from({ length: players }, () => (i % 37 === 0 ? pack({ cmd: (1 + Math.floor(rnd() * 6)) as Cmd, cx: Math.floor(rnd() * 60), cy: rnd() < 0.6 ? 12 + Math.floor(rnd() * 5) : Math.floor(rnd() * 20), cz: Math.floor(rnd() * 3) }) : 0)));
   }
   return { rules: TAPE_RULES, seed, players, inputs };
 }

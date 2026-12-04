@@ -57,6 +57,13 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Arbeidsmåte:** Morten justerer F2 bare når noe ser feil ut; i gråboks trenger verdiene bare være gode nok til å teste.
 **Valgt bort:** En «kopier verdier»-knapp (Morten måtte fortsatt lime dem inn). Lagring i den bygde versjonen (den har ingen server å lagre til).
 
+## B-010 · Graving, fall som læres, og the Digger (05.12.2026)
+**Valg:** Bakken har materialer, lagret i en datafil (`src/data/materials.ts`): Dirt (brun, kan graves) og Bedrock (grå, kan ikke graves). Seks rader Dirt er lagt under hvert lag, med Bedrock nederst og noen Bedrock-flekker på brettet. Nytt verktøy **Dig** (5): klikk på en Dirt-rute, så blir den luft; 20 ruter per runde, både i forberedelsen og mens flokken løper. Et hull på mer enn 5,5 ruter er dødelig, som andre fall. **Fall læres nå** som en felle: et ekorn som ser et fall-dødsfall (sett fra kanten der fallet startet), lærer det, og flokken får det når et slikt ekorn kommer hjem. Et ekorn som kan fall, klatrer sakte ned med hodet først i stedet for å hoppe. Når flokken kan fall på nivå 2, er hvert fjerde nye ekorn en **Digger** med spade: ved et dødelig fall graver den bort ruta under seg, én om gangen, til fallet er trygt, og trappa blir stående for alle. Mens en Digger graver, venter de andre ved kanten.
+**Hvorfor:** Morten sa ja 05.12 00:23. Testen skal svare på om det er gøy å forme brettet. Graving uten motsvar ville vært en felle som alltid virker likt (bryter pilar 1), så hele våpenkappløpet er med i miniatyr: felle (hull), motsvar (klatre ned, så Digger), ny svakhet (klatrere og gravere står stille og er lette mål for Rock, og de kommer ikke gjennom Bedrock). Morten påpekte at et ekorn som ser et annet falle og dø, selvsagt bør lære av det; i B-004 lærte fall ingenting fordi gropene var en del av brettet.
+**Valgt bort:** Fylle hull eller bygge mur, graving mellom lag, og ras (senere). At Diggers kommer straks flokken kan fall (da ville klatringen ned aldri vært synlig lenge nok).
+**Konsekvens:** TAPE_RULES 6, nye forventede hasher. Brettet er 26 rader høyt (før 20); visningen holder rad 20 i samme høyde som før, så kameraet er uendret. Et ekorn som faller, lærer ikke av et fall det ser (det er for sent). Nivå 2 nås ved å drepe et ekorn som kan fall med et fall, for eksempel ved å grave bort veggen det klatrer ned. Ny F2-glider: hvor brun Dirt er.
+**Testet (Morten 05.12):** «Ser bra ut.» Oppdaget kombo: en Seesaw i bunnen av et smalt hull kaster ekornene opp langs veggen og ned igjen, så de sitter fast; en Rock oppi gir kombo. Morten lo. Verdt å gi navn senere (pilar 2).
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
