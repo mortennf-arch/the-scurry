@@ -52,8 +52,9 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Konsekvens:** Nye F2-glidere: hvor langt lagene bøyer, lengden på en hel S, og hvor mye lagene samles ved kryss. Reprisene påvirkes ikke.
 
 ## B-009 · F2-valgene lagres til fil, kameraet dreies friere (04.12.2026)
-**Valg:** På dev-serveren lagres hver endring i F2 også til `tuning-picks.json` i prosjektmappa (også verdier fra tidligere, så snart spillet lastes). Claude leser fila på Mortens PC og gjør verdiene til standard, så Morten slipper å skrive dem av. Største kameradreiing er nå 85° som standard (Morten), og lagene samles mindre ved kryss (25 % i stedet for 50 %).
+**Valg:** På dev-serveren lagres hver endring i F2 også til `tuning-picks.json` i prosjektmappa (også verdier fra tidligere, så snart spillet lastes). Claude leser fila på Mortens PC og gjør verdiene til standard, så Morten slipper å skrive dem av. Mortens F2-valg er nå standard: største kameradreiing 85°, lagene bøyer 4,4 m, en hel S er 60 ruter, og lagene samles 15 % ved kryss (før 50 %).
 **Hvorfor:** Morten testet B-008: lagene var lesbare, siktingen fungerte, og tre lag var gøy. 85° dreiing føltes friere, og lag som står for tett ved kryss ser rart ut. Han ville at Claude leser verdiene selv.
+**Arbeidsmåte:** Morten justerer F2 bare når noe ser feil ut; i gråboks trenger verdiene bare være gode nok til å teste.
 **Valgt bort:** En «kopier verdier»-knapp (Morten måtte fortsatt lime dem inn). Lagring i den bygde versjonen (den har ingen server å lagre til).
 
 <!-- Mal for nye beslutninger:
