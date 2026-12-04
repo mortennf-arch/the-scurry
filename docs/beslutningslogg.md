@@ -62,6 +62,7 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Hvorfor:** Morten sa ja 05.12 00:23. Testen skal svare på om det er gøy å forme brettet. Graving uten motsvar ville vært en felle som alltid virker likt (bryter pilar 1), så hele våpenkappløpet er med i miniatyr: felle (hull), motsvar (klatre ned, så Digger), ny svakhet (klatrere og gravere står stille og er lette mål for Rock, og de kommer ikke gjennom Bedrock). Morten påpekte at et ekorn som ser et annet falle og dø, selvsagt bør lære av det; i B-004 lærte fall ingenting fordi gropene var en del av brettet.
 **Valgt bort:** Fylle hull eller bygge mur, graving mellom lag, og ras (senere). At Diggers kommer straks flokken kan fall (da ville klatringen ned aldri vært synlig lenge nok).
 **Konsekvens:** TAPE_RULES 6, nye forventede hasher. Brettet er 26 rader høyt (før 20); visningen holder rad 20 i samme høyde som før, så kameraet er uendret. Et ekorn som faller, lærer ikke av et fall det ser (det er for sent). Nivå 2 nås ved å drepe et ekorn som kan fall med et fall, for eksempel ved å grave bort veggen det klatrer ned. Ny F2-glider: hvor brun Dirt er.
+**Testet (Morten 05.12):** «Ser bra ut.» Oppdaget kombo: en Seesaw i bunnen av et smalt hull kaster ekornene opp langs veggen og ned igjen, så de sitter fast; en Rock oppi gir kombo. Morten lo. Verdt å gi navn senere (pilar 2).
 
 <!-- Mal for nye beslutninger:
 
