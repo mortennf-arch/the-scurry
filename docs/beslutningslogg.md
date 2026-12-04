@@ -28,6 +28,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** Læring per felle (ikke per type), og at følgere aper etter lederen (sterkt, men mindre lesbart). Begge kan prøves senere.
 **Konsekvens:** TAPE_RULES 3, nye forventede hasher. Kjent svakhet: et ekorn som lander i en slagfelle rett etter et hopp teller som «visste bedre», så slagfella læres raskt.
 
+## B-005 · Tre lag i dybden, gråboks (04.12.2026)
+**Valg:** Brettet er ett rutenett som er tre lag dypt (lag 0 foran, lag 2 bak). Ekornene beveger seg jevnt sidelengs og opp/ned som før, men laget er et heltall, og å bytte lag er et eget trekk som tar 40 steg (2/3 s). Vanlige ekorn bytter lag bare ved merkede kryss (lyse ramper); ved hvert kryss trekker de lodd mellom å bli og å gå til et nabolag. Feller, steiner og læring hører til et lag; et ekorn ser dødsfall i nabolaget, men kortere unna (ett lag teller som 120 enheter). Brettet er 60 × 20 ruter i tre lag, med gulvene trappet oppover bakover. Mus: siktet treffer bakken pekeren er over, Q/E låser siktet til ett lag, og lagene foran det du sikter på blir gjennomsiktige. Kamera løftet og vippet ned. Feller per runde økt fra 6 til 9, siden brettet er tre ganger så stort.
+**Hvorfor:** Morten vil ha veier inn i skjermen og synlig bevegelse mellom lag, ikke full 3D (arkitekturforslag 04.12, Morten sa ja til alle punkter). Dette er en ren lesbarhetstest: er tre lag lesbare og greie å sikte i? Det må vi vite før graving, veikart og utstyr bygges oppå.
+**Valgt bort:** Fri 3D-fysikk (vanskelig å lese og sikte, og mye mer å holde deterministisk). Tre adskilte rutenett med bare dører (tåler ikke feller på tvers og utstyr som flyr eller bygger mellom lag senere). Veivalg med vilje (kommer i B-007; nå er det loddtrekning).
+**Konsekvens:** Endrer B-002 punkt 5: simuleringen er ikke lenger ren 2D, men et rutenett med tre lag; dybden mellom lagene er fortsatt bare visning. TAPE_RULES 4, nye forventede hasher. Musekommandoen har fått lagnummer. Nye F2-glidere: avstand mellom lag og synlighet for lag foran siktet; nye standardverdier for kamera og ekornstørrelse.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)

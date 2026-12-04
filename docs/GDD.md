@@ -52,6 +52,7 @@ Mus (B-004). Tastatur og spillkontroller er støttet i koden og kan få en mark�
 |---|---|---|---|
 | Velg verktøy | 1–4 | – | hjul |
 | Plasser felle / slipp stein | – | – | venstreklikk |
+| Sikt på et annet lag (lås) | Q / E | – | – |
 | Slipp stein | – | – | høyreklikk |
 | Slipp flokken løs | mellomrom | – | – |
 | Ny runde | R | – | – |
@@ -163,7 +164,7 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - **Navn:** ekorn som slipper unna, får navn av flokken og kommer tilbake som legender («Old Burdock, Who Survived the Spinning Thing»).
 - **Rykter, ikke kunnskap:** rømlinger forteller overdrevne historier, ikke fakta. Flokken overreagerer av og til (gummistøvler mot alt som er gult), og det kan spilleren utnytte.
 
-**3D.** Ekte 3D med modeller, animasjon og synlige oppgraderinger, men spilt som 2,5D. Simuleringen forblir 2D.
+**3D.** Ekte 3D med modeller, animasjon og synlige oppgraderinger. Brettet har tre lag i dybden (B-005): veier går også inn i skjermen, ekornene bytter lag synlig, og feller kan senere virke på tvers. Ikke full 3D.
 
 **Foreslått rekkefølge** (hvert trinn spillbart, kutt det som ikke er gøy i gråboks): 1) graving og ødeleggbar bakke, 2) to veier og flokken som velger, 3) ett lite talenttre med motsvar, 4) skjøtede brett.
 

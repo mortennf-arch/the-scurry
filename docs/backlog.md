@@ -3,8 +3,12 @@
 Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (B-NNN). [~] betyr delvis gjort.
 
 ## Neste (forslag i prioritert rekkefølge)
-1. [ ] Morten tester B-004 og sier behold eller forkast.
-2. [ ] PC-oppsett: klone repoet på Mortens PC, `npm install`, `npm run setup:tools`, localhost.
+Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
+1. [ ] Morten tester B-005 (tre lag): er lagene lesbare og greie å sikte i? Behold eller forkast.
+2. [ ] B-006: materialer og ødeleggbar bakke. Spilleren graver hull, ekorn med spade graver tunnel.
+3. [ ] B-007: veikart og veivalg. Flokken velger og deler seg, husker farlige veier, mulige ruter vises.
+4. [ ] B-008: evner og merkelapper. Hopp, bro og fallskjerm mellom lag; første feller fra Mekanisk og Veiarbeid som data; én felle på tvers av lag.
+5. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
 ## Senere
 - Gudehånd eller rottefanger-figur?
@@ -16,6 +20,7 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 ## Parkert (Morten har sagt «ikke nå»)
 
 ## Ferdig
+- [x] Tre lag i dybden, gråboks (B-005).
 - [x] Input: mus (B-004).
 - [x] Første gråboks-prototype med læring (B-004).
 - [x] Startmalen tilpasset three.js, GDD og beslutningslogg fylt inn (B-001 til B-003).

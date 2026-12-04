@@ -8,6 +8,8 @@ export interface KeyLayout {
   a: string[]; b: string[];
   pause: string[]; debug: string[]; back: string[];
   tools: string[]; restart: string[];
+  /** Step the aimed layer: towards the front, towards the back. */
+  layerFront: string[]; layerBack: string[];
 }
 
 // KeyboardEvent.code values are physical key positions, so the layouts work on Norwegian keyboards too.
@@ -16,12 +18,13 @@ export const LAYOUT_A: KeyLayout = {
   left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], a: ['Space'], b: ['ShiftLeft'],
   pause: ['Escape', 'KeyP'], debug: ['F2'], back: ['Escape'],
   tools: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], restart: ['KeyR'],
+  layerFront: ['KeyQ'], layerBack: ['KeyE'],
 };
 
 export const LAYOUT_B: KeyLayout = {
   id: 'kbB', label: L('Tastatur B (piler + enter)', 'Keyboard B (arrows + enter)'),
   left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Enter', 'NumpadEnter'], b: ['ShiftRight'],
-  pause: [], debug: [], back: ['Backspace'], tools: [], restart: [],
+  pause: [], debug: [], back: ['Backspace'], tools: [], restart: [], layerFront: [], layerBack: [],
 };
 
 /** Key state, once for the whole page; every layout reads from it. */
@@ -63,7 +66,7 @@ export class KeyboardDevice implements InputDevice {
     this.label = layout.label;
     this.keys = tracker ??= new KeyTracker();
     const l = layout;
-    this.keys.register([...l.left, ...l.right, ...l.up, ...l.down, ...l.a, ...l.b, ...l.debug, ...l.back, ...l.tools, ...l.restart]);
+    this.keys.register([...l.left, ...l.right, ...l.up, ...l.down, ...l.a, ...l.b, ...l.debug, ...l.back, ...l.tools, ...l.restart, ...l.layerFront, ...l.layerBack]);
   }
 
   poll(): ActionState {
@@ -76,13 +79,14 @@ export class KeyboardDevice implements InputDevice {
     a.b = held(l.b);
     a.navX = a.moveX;
     a.navY = a.moveY;
-    const pressed = this.keys.take([...l.a, ...l.back, ...l.pause, ...l.debug, ...l.tools, ...l.restart]);
+    const pressed = this.keys.take([...l.a, ...l.back, ...l.pause, ...l.debug, ...l.tools, ...l.restart, ...l.layerFront, ...l.layerBack]);
     const hit = (codes: string[]) => codes.some((c) => pressed.has(c));
     a.accept = hit(l.a);
     a.back = hit(l.back);
     a.pause = hit(l.pause);
     a.debug = hit(l.debug);
     a.restart = hit(l.restart);
+    a.layerStep = (hit(l.layerBack) ? 1 : 0) - (hit(l.layerFront) ? 1 : 0);
     l.tools.forEach((c, i) => { if (pressed.has(c)) a.tool = i + 1; });
     return a;
   }

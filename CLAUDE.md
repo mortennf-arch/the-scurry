@@ -25,5 +25,5 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 One main line (`main`). At most one test branch at a time. Talk to Morten about B-numbers, never branch names.
 
 ## 3D
-- three.js draws everything (`src/view`). The simulation stays 2D: x along the level, y up/down. Depth (z) is presentation only.
+- three.js draws everything (`src/view`). The simulation is a grid three layers deep (B-005): x along the level, y up/down, smooth; the layer is a whole number (0 = front). How far apart the layers sit on screen is presentation only.
 - Grey boxes first. Models come from Blender as glTF (`.glb`) later, once the grey box is fun. Blender renders always on the RTX 4090 (see `oppskrift.md`).
