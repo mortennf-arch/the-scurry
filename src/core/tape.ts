@@ -9,7 +9,7 @@ import { createWorld, stepWorld, type World } from './world';
 // TAPE_RULES is the version of the game rules. When a change to src/core alters how the game plays
 // (on purpose), bump it, re-record or --write the expected hashes, and log it as a B-entry.
 
-export const TAPE_RULES = 9;
+export const TAPE_RULES = 10;
 
 export interface Tape {
   rules: number;

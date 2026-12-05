@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SIM_DT } from '../config';
-import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, reportedCount, roundTotal, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
+import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, reportedCount, roundTotal, betweenWaves, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
 import { TRAPS } from '../data/traps';
 import { GEAR } from '../data/gear';
 import { TapeRecorder } from '../core/tape';
@@ -453,7 +453,7 @@ export class GameView {
       }
       this.hoverCell = this.pointerCell(a.pointerX, a.pointerY);
       const cell = this.hoverCell;
-      if (a.accept && this.world.phase === 'prep') this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0, cz: 0 }));
+      if (a.accept && (this.world.phase === 'prep' || betweenWaves(this.world))) this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0, cz: 0 }));
       if (cell && a.stone) this.pending.push(pack({ cmd: Cmd.DropStone, ...cell }));
       if (cell && a.use) {
         const trap = TOOL_TRAP[this.tool];
@@ -903,8 +903,8 @@ export class GameView {
       L(`Flokken lager: ${this.gearText('no')}`, `The scurry makes: ${this.gearText('en')}`),
       L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
-      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · mellomrom: slipp dem løs · R: på nytt · F2: justering',
-        'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · space: release them · R: restart · F2: tuning'),
+      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · mellomrom: slipp dem løs (eller neste bølge) · R: på nytt · F2: justering',
+        'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · space: release them (or the next wave) · R: restart · F2: tuning'),
       `${L('steg', 'step')} ${w.step} · ${this.hashText()}`,
     ];
     this.hud.textContent = lines.join('\n');
@@ -916,8 +916,16 @@ export class GameView {
         ? L(`Ingen slapp unna!  ${score(w)} poeng`, `None escaped!  ${score(w)} points`)
         : L(`${w.escaped} slapp unna · ${score(w)} poeng · R for ny runde`, `${w.escaped} escaped · ${score(w)} points · R to play again`);
     } else {
-      const wave = Math.floor(w.runStep / RULES.waveEvery);
-      this.banner.textContent = wave < (w.sandbox ? Infinity : RULES.waves) && w.runStep % RULES.waveEvery < 90 ? L(`Bølge ${wave + 1}`, `Wave ${wave + 1}`) : '';
+      const wave = Math.ceil(w.spawned / RULES.perWave);
+      if (betweenWaves(w) && w.spawned > 0) {
+        // B-015: the next wave waits for the last one to be dead or home.
+        const n = wave + 1;
+        this.banner.textContent = w.waveAt < 0
+          ? L(`Bølge ${n} venter til bølge ${wave} er ferdig · mellomrom: nå`, `Wave ${n} waits until wave ${wave} is done · space: now`)
+          : L(`Bølge ${n} om ${Math.ceil((w.waveAt - w.runStep) / 60)}`, `Wave ${n} in ${Math.ceil((w.waveAt - w.runStep) / 60)}`);
+      } else {
+        this.banner.textContent = w.runStep - w.waveStart < 90 ? L(`Bølge ${wave}`, `Wave ${wave}`) : '';
+      }
     }
   }
 }

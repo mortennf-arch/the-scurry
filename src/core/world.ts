@@ -32,7 +32,7 @@ export const RULES = {
   waves: 3,
   perWave: 10,
   spawnEvery: 45,        // steps between squirrels in a wave
-  waveEvery: 30 * 60,    // steps from one wave's start to the next (B-011: 30 s, so escapees get home and warn the next wave)
+  wavePause: 5 * 60,     // B-015: the next wave comes this long after the last one is all dead or home, so escapees teach it
   trapBudget: 9,
   crossSteps: 40,        // steps a squirrel takes to move to a neighbouring layer
   layerReach: 120,       // a layer apart counts as this far, for who sees a death
@@ -163,6 +163,8 @@ export interface World {
   phase: Phase;
   /** Steps since the scurry was released. */
   runStep: number;
+  /** runStep at which the current wave began; and when the next one begins (-1 = once this one is done, B-015). */
+  waveStart: number; waveAt: number;
   cols: number; rows: number; layers: number;
   /** One cell per (layer, row, column): the index of its material in MATERIALS (src/data/materials.ts). */
   cells: number[];
@@ -215,7 +217,7 @@ export function createWorld(seed: number, _players: number, sandbox = false): Wo
     if (ch === 'G') goals.push({ cx: c, cy: r, cz: z });
   })));
   const w: World = {
-    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), spawn, goals,
+    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, waveStart: 0, waveAt: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
   };
@@ -384,6 +386,8 @@ function tryHop(w: World, s: Squirrel): boolean {
 function applyCommand(w: World, packed: number): void {
   const { cmd, cx, cy, cz } = unpack(packed);
   if (cmd === Cmd.Release && w.phase === 'prep') { w.phase = 'run'; return; }
+  // During the round, space sends the next wave now instead of waiting (B-015).
+  if (cmd === Cmd.Release && w.phase === 'run' && betweenWaves(w)) { w.waveAt = w.runStep; return; }
   const kind = TRAPS.findIndex((d) => d.cmd === cmd);
   if (kind >= 0 && canPlace(w, cx, cy, cz)) {
     w.traps.push({ id: w.nextId++, kind: kind as TrapKind, cx, cy, cz, reload: 0, firedStep: -1 });
@@ -399,11 +403,25 @@ function applyCommand(w: World, packed: number): void {
   }
 }
 
+/** All of the current wave is out, and more waves are to come. */
+export function betweenWaves(w: World): boolean {
+  return w.spawned % RULES.perWave === 0 && w.spawned < roundTotal(w);
+}
+
+/**
+ * Waves (B-015): the next wave waits until every squirrel of the last one is dead or home, then
+ * wavePause more, so what the escapees saw reaches it. Space sends it at once (waveAt).
+ */
 function spawnSquirrels(w: World): void {
   if (w.spawned >= roundTotal(w)) return;
   const wave = Math.floor(w.spawned / RULES.perWave);
   const inWave = w.spawned % RULES.perWave;
-  if (w.runStep !== wave * RULES.waveEvery + inWave * RULES.spawnEvery) return;
+  if (inWave === 0) {
+    if (w.waveAt < 0 && w.squirrels.every((s) => s.state === 'dead' || s.state === 'safe')) w.waveAt = w.runStep + RULES.wavePause;
+    if (w.waveAt < 0 || w.runStep < w.waveAt) return;
+    w.waveStart = w.runStep;
+    w.waveAt = -1;
+  } else if (w.runStep !== w.waveStart + inWave * RULES.spawnEvery) return;
   const digger = w.memory[KNOW_FALL] >= RULES.diggerAt && w.spawned % RULES.diggerEvery === 0;
   // The best gear the flock has made so far, carried by every g.every-th squirrel (not Diggers).
   let gear = -1;

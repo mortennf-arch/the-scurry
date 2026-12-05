@@ -89,6 +89,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** Å endre antall bølger og feller i vanlig spill. Ubegrenset Rock (da blir Rock svaret på alt).
 **Konsekvens:** Ingen ny TAPE_RULES: sandkassa er et felt som bare finnes når den er på, så alle gamle hasher er like. Ny syntetisk repris `synthetic-sandbox` i determinismesjekken. Bro og the Inventor flyttes til B-015.
 
+## B-015 · Neste bølge når forrige er ferdig (05.12.2026)
+**Valg:** En ny bølge kommer 5 sekunder etter at alle i forrige bølge er døde eller hjemme, i stedet for hvert 30. sekund. Banneret viser «Wave 2 waits until wave 1 is done · space: now», og deretter nedtelling. Mellomrom sender neste bølge med en gang. Gjelder både vanlig runde og sandkassa.
+**Hvorfor:** Morten testet B-014: bølge 2 kom før rømlingene fra bølge 1 var hjemme, så det de hadde lært, nådde ikke neste bølge. Det tar rundt 40 sekunder å gå brettet, mens bølgene kom hvert 30. sekund (B-011). Pilar 1 krever at spilleren ser flokken lære og må svare. Morten valgte dette 05.12 14:08, framfor lengre fast tid eller at rykter sprer seg til ekorn som allerede er ute.
+**Valgt bort:** Fast 50 s mellom bølger (trege rømlinger kommer fortsatt for sent). Rykter som når ekorn som allerede er ute (kan komme senere, som en flokk-personlighet).
+**Konsekvens:** TAPE_RULES 10, nye forventede hasher. En runde tar lengre tid når spilleren venter (testet: rundt 3,5 min), men mellomrom gir tempoet til spilleren. Bro og the Inventor flyttes til B-016.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
