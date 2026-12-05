@@ -51,6 +51,7 @@ Version 0.4 – 05.12.2026. Living document in English; update it when the struc
 - `src/data/gear.ts`: the flock's gear: the tag of death it `answers`, how many reported deaths it needs (`after`), `every` n-th squirrel carries it, its `tags`, and the move it gives (`glide` speed, `steer`). The best earned line wins.
 - `src/data/tags.ts`: `REACTIONS`, what happens when a trap's tag meets a squirrel's gear tag (`tear` the gear, take it `far`). A new trap or gear that reuses tags gets these for free.
 - Reporting: a witness stores victim ids in `Squirrel.saw`; on escape they join `World.reported`. `reportedCount(w, tag)` counts reported deaths whose cause has that tag (`causeTags`). Causes: trap kinds are their index; `Cause.Fall/Stone/Void` are 100+.
+- Combos teach the start too (B-013): `Squirrel.touchPlace` is the cell of the trap that last moved it; a witness of a combo death adds it to `seen`, so the route past a Fan turns red, not only the place of death.
 - Moving between layers through the air: `Squirrel.driftTo` (fan gust or silk steering), one layer at a time when there is room (`drift`); the view slides over `RULES.driftShow` steps. `blown` stops one gust catching it twice; `fanRest` stops two fans playing ping-pong.
 
 ## Aiming with the mouse (B-005)

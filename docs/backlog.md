@@ -4,8 +4,8 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 
 ## Neste (forslag i prioritert rekkefølge)
 Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
-1. [~] B-012: evner og merkelapper. Feller og utstyr som data, Paper/Silk parachute, Fan på tvers av lag (bygget, venter på test).
-2. [ ] B-013: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
+1. [~] B-012: evner og merkelapper. Feller og utstyr som data, Paper/Silk parachute, Fan på tvers av lag (bygget; B-013 retter at flokken ikke lærte om vifta; venter på test).
+2. [ ] B-014: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
 3. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
 ## Senere

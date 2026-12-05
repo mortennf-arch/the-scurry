@@ -145,6 +145,11 @@ export interface Squirrel {
   driftTo: number; driftFrom: number; driftStep: number;
   /** A fan has blown it and it has not landed since; the same gust does not catch it twice. */
   blown: boolean;
+  /**
+   * Cell (z * cols + column) of the trap that last moved it (a Seesaw throw, a Fan gust), -1 = none.
+   * If it dies of that in a combo, witnesses remember this place too, not only where it died (B-013).
+   */
+  touchPlace: number;
 }
 
 export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number }
@@ -306,13 +311,17 @@ function witness(w: World, victim: Squirrel): void {
   const r = RULES.witnessRange;
   // A fall is seen where it started (at the edge), not at the bottom of the hole.
   const vy = kind === KNOW_FALL ? victim.peakY : victim.y;
-  // Everyone near remembers the place (B-011), whatever they already knew about the trap.
+  // Everyone near remembers the place (B-011), whatever they already knew about the trap. In a
+  // combo they also remember where it started, the trap that sent it there (B-013): otherwise the
+  // flock would avoid the place of death and walk straight back into the Fan that blew it there.
   const place = victim.z * w.cols + Math.floor(victim.x / C);
+  const start = victim.combo && victim.touchPlace >= 0 && victim.touchPlace !== place ? victim.touchPlace : -1;
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.seen.includes(place)) continue;
     const dx = o.x - victim.x, dy = o.y - vy, dz = (o.z - victim.z) * RULES.layerReach;
     if (dx * dx + dy * dy + dz * dz > r * r) continue;
     if (o.seen.length < RULES.seenMax) o.seen.push(place);
+    if (start >= 0 && !o.seen.includes(start) && o.seen.length < RULES.seenMax) o.seen.push(start);
     if (o.saw.length < RULES.sawMax) o.saw.push(victim.id);
   }
   for (const o of w.squirrels) {
@@ -393,7 +402,7 @@ function spawnSquirrels(w: World): void {
     id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
     crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
-    saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false,
+    saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1,
   });
   w.spawned++;
 }
@@ -592,6 +601,7 @@ function columnTraps(w: World, s: Squirrel): void {
     s.peakY = Math.min(s.peakY, s.y); // a lift does not undo a fall already begun
     s.touchKind = t.kind;
     s.touchStep = w.step;
+    s.touchPlace = t.cz * w.cols + t.cx;
     t.firedStep = w.step;
     return;
   }
@@ -632,6 +642,7 @@ function trapsAct(w: World, s: Squirrel): void {
     s.peakY = s.y;
     s.touchKind = t.kind;
     s.touchStep = w.step;
+    s.touchPlace = t.cz * w.cols + t.cx;
   }
   if (d.reload > 0) t.reload = d.reload;
   t.firedStep = w.step;

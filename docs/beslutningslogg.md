@@ -77,6 +77,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** Bro og the Inventor (flyttet til B-013, som prøve på at reglene holder), zipline og teleport, skjulte evner, talenttre. En Fan som blåser fremover fra fremre lag (kan prøves). Fallskjerm for Diggers.
 **Konsekvens:** TAPE_RULES 8, nye forventede hasher; de syntetiske reprisene bruker nå også Fan. Steg 1 (de tre fellene flyttet til data) ga uendrede hasher før noe nytt ble lagt til. Dødsårsak for fall, stein og tomrom har fått nye tall (100–102), så felletypene kan vokse. Kjent: en Fan i bunnen av et hull redder ikke ekorn (fallet regnes fra toppen), men en Silk parachute overlever den; ekorn som blåses inn i et hull i laget bak, kan overleve fordi laget bak ligger høyere.
 
+## B-013 · Flokken husker hvor vindkastet tok dem (05.12.2026)
+**Valg:** Når et ekorn dør i en kombo etter at en felle flyttet det (vindkast fra en Fan, kast fra en Seesaw), husker vitnene både stedet der det døde og stedet der fella sto. Ruta forbi fella blir da også rød på veikartet, og flokken velger en annen vei ved neste kryss. Gjelder alle feller som flytter ekorn, også senere.
+**Hvorfor:** Morten testet B-012: vifter i bakre lag blåste ekorn ut over et dypt hull i midtre lag. Bare fallstedet ble rødt, ikke viftene, så flokken lærte ingenting om vifta og gikk rett inn i den igjen. Da virker vifta likt hver gang (bryter pilar 1). Morten sa ja 05.12 13:54.
+**Valgt bort:** At Fan-ruta teller halvt så farlig som dødsstedet (kan prøves hvis flokken nå blir for forsiktig). At flokken lærer å hoppe over vifter (vifta dreper aldri selv).
+**Konsekvens:** TAPE_RULES 9, nye forventede hasher. Bro og the Inventor flyttes til B-014.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
