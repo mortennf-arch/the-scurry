@@ -19,6 +19,8 @@ import { BUILD } from '../version';
 // The view never writes to the world; effects (blood, debris) use their own Math.random.
 
 const MAX_STEPS_PER_FRAME = 5;
+/** Fast forward (F, B-016): this many simulation steps per real step. Presentation only: same steps, just more per frame. */
+const FAST = 4;
 /** #sandbox in the address: endless waves, no limit on traps or digging, for testing (B-014). */
 const SANDBOX = /\bsandbox\b/.test(location.hash);
 const UNIT = 1 / 100; // sim units -> metres
@@ -82,6 +84,8 @@ export class GameView {
   private routes = new THREE.Group();
   private routesKey = '';
   private showRoutes = true;
+  /** Fast forward on (F). */
+  private fast = false;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -431,7 +435,8 @@ export class GameView {
 
   private frame(): void {
     const now = performance.now();
-    this.acc = Math.min(this.acc + (now - this.last) / 1000, SIM_DT * MAX_STEPS_PER_FRAME);
+    const speed = this.fast ? FAST : 1;
+    this.acc = Math.min(this.acc + ((now - this.last) / 1000) * speed, SIM_DT * MAX_STEPS_PER_FRAME * speed);
     this.last = now;
     this.placeCamera();
     while (this.acc >= SIM_DT) {
@@ -442,6 +447,7 @@ export class GameView {
       if (a.toolCycle) this.tool = ((((this.tool - 1 + a.toolCycle) % TOOLS.length) + TOOLS.length) % TOOLS.length + 1) as Tool;
       if (a.orbitReset) { this.yaw = 0; this.pitch = 0; }
       if (a.routes) this.showRoutes = !this.showRoutes;
+      if (a.fast) this.fast = !this.fast;
       if (a.orbitX || a.orbitY) {
         const lim = (tune('camTurnMax') * Math.PI) / 180;
         this.yaw = Math.max(-lim, Math.min(lim, this.yaw - a.orbitX * 0.005));
@@ -903,9 +909,9 @@ export class GameView {
       L(`Flokken lager: ${this.gearText('no')}`, `The scurry makes: ${this.gearText('en')}`),
       L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
-      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · mellomrom: slipp dem løs (eller neste bølge) · R: på nytt · F2: justering',
-        'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · space: release them (or the next wave) · R: restart · F2: tuning'),
-      `${L('steg', 'step')} ${w.step} · ${this.hashText()}`,
+      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · F: spol fram · mellomrom: slipp dem løs (eller neste bølge) · R: på nytt · F2: justering',
+        'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · F: fast forward · space: release them (or the next wave) · R: restart · F2: tuning'),
+      `${L('steg', 'step')} ${w.step} · ${this.hashText()}${this.fast ? `   »» ${FAST}x (F)` : ''}`,
     ];
     this.hud.textContent = lines.join('\n');
     if (w.phase === 'prep') {
