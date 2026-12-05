@@ -1,6 +1,6 @@
 # Architecture
 
-Version 0.3 – 05.12.2026. Living document in English; update it when the structure changes.
+Version 0.4 – 05.12.2026. Living document in English; update it when the structure changes.
 
 ## Stack
 - **three.js (0.170) + TypeScript**, bundled with Vite into one self-contained `dist/index.html` (single-file build).
@@ -45,6 +45,23 @@ Version 0.3 – 05.12.2026. Living document in English; update it when the struc
 - Danger: a witness of a death records the place in `Squirrel.seen`; on escape those places are added to `World.danger`.
 - `routes.ts` and `world.ts` import each other, so `routes.ts` reads `RULES` only inside functions.
 - The view draws the stretches as thin instanced ribbons (`drawRoutes`), red and wider near remembered deaths; V toggles them.
+
+## Traps, gear and tags (B-012)
+- `src/data/traps.ts`: one line per trap (index = `Trap.kind`): `trigger` (touch, step, column), `effect` (kill, killCell, fling, blow), `tags`, `reload`, `know` (index into `Squirrel.knows`, -1 = never learned), `reach` and the placing `cmd`. `trapsAct` and `columnTraps` in `world.ts` read only these fields.
+- `src/data/gear.ts`: the flock's gear: the tag of death it `answers`, how many reported deaths it needs (`after`), `every` n-th squirrel carries it, its `tags`, and the move it gives (`glide` speed, `steer`). The best earned line wins.
+- `src/data/tags.ts`: `REACTIONS`, what happens when a trap's tag meets a squirrel's gear tag (`tear` the gear, take it `far`). A new trap or gear that reuses tags gets these for free.
+- Reporting: a witness stores victim ids in `Squirrel.saw`; on escape they join `World.reported`. `reportedCount(w, tag)` counts reported deaths whose cause has that tag (`causeTags`). Causes: trap kinds are their index; `Cause.Fall/Stone/Void` are 100+.
+- Combos teach the start too (B-013): `Squirrel.touchPlace` is the cell of the trap that last moved it; a witness of a combo death adds it to `seen`, so the route past a Fan turns red, not only the place of death.
+- Moving between layers through the air: `Squirrel.driftTo` (fan gust or silk steering), one layer at a time when there is room (`drift`); the view slides over `RULES.driftShow` steps. `blown` stops one gust catching it twice; `fanRest` stops two fans playing ping-pong.
+
+## Known ways (B-016)
+`Squirrel.trail` collects the cells it walks; on escape they set `World.known`. `routes.ts` prices a stretch by its real time only if every column of it is known (`knownStretch`), else by `(to - from) * RULES.unknownCost`. The view draws unknown legs dim and thin. Fast forward (F) runs `FAST` sim steps per real step in the view; the sim is unchanged.
+
+## Waves (B-015)
+`spawnSquirrels` starts a wave only when every squirrel so far is dead or safe, `RULES.wavePause` later (`World.waveAt`; -1 = waiting). `Cmd.Release` during the run sets `waveAt` to now (`betweenWaves`). Squirrels inside a wave come `spawnEvery` apart from `World.waveStart`.
+
+## Sandbox (B-014)
+`#sandbox` in the address makes the view call `createWorld(seed, players, true)`: `World.sandbox` is set (only when on, so normal worlds hash as before), `roundTotal` is Infinity and the trap and dig budgets are not spent. The tape records `sandbox: true`. The HUD hashes the world only every 30 steps and caches the gear count, since a long sandbox world grows.
 
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it (with Dig, the box itself), a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).

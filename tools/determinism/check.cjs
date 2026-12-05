@@ -18,7 +18,8 @@ const { ROOT, startVite } = require('../lib/env.cjs');
 const HERE = __dirname;
 const PORT = 5198;
 const EVERY = 300;
-const SYNTHETIC = [{ id: 'synthetic-a', seed: 1, players: 1, steps: 7200 }, { id: 'synthetic-b', seed: 2, players: 1, steps: 7200 }];
+const SYNTHETIC = [{ id: 'synthetic-a', seed: 1, players: 1, steps: 7200 }, { id: 'synthetic-b', seed: 2, players: 1, steps: 7200 },
+  { id: 'synthetic-sandbox', seed: 3, players: 1, steps: 12000, sandbox: true }];
 
 async function main() {
   const args = process.argv.slice(2);
@@ -40,7 +41,7 @@ async function main() {
     const result = await page.evaluate(async ({ tapes, SYNTHETIC, EVERY }) => {
       const { playTape, syntheticTape } = await import('/src/core/tape.ts');
       const { stateHash } = await import('/src/core/stateHash.ts');
-      const all = [...SYNTHETIC.map((s) => ({ id: s.id, tape: syntheticTape(s.seed, s.players, s.steps) })), ...tapes];
+      const all = [...SYNTHETIC.map((s) => ({ id: s.id, tape: { ...syntheticTape(s.seed, s.players, s.steps), ...(s.sandbox ? { sandbox: true } : {}) } })), ...tapes];
       const out = {};
       for (const { id, tape } of all) {
         const hashes = [];

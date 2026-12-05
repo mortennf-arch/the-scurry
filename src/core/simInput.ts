@@ -11,6 +11,7 @@ export const Cmd = {
   DropStone: 4,
   Release: 5, // end the preparation early and let the scurry go
   Dig: 6,     // turn a dirt cell into air (B-010)
+  PlaceFan: 7, // B-012
 } as const;
 export type Cmd = (typeof Cmd)[keyof typeof Cmd];
 

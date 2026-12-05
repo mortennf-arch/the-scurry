@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { SIM_DT } from '../config';
-import { Cause, Cell, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
+import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, reportedCount, roundTotal, betweenWaves, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
+import { TRAPS } from '../data/traps';
+import { GEAR } from '../data/gear';
 import { TapeRecorder } from '../core/tape';
 import { routeMap } from '../core/routes';
 import { Cmd, NO_INPUT, pack } from '../core/simInput';
@@ -17,22 +19,32 @@ import { BUILD } from '../version';
 // The view never writes to the world; effects (blood, debris) use their own Math.random.
 
 const MAX_STEPS_PER_FRAME = 5;
+/** Fast forward (F, B-016): this many simulation steps per real step. Presentation only: same steps, just more per frame. */
+const FAST = 4;
+/** #sandbox in the address: endless waves, no limit on traps or digging, for testing (B-014). */
+const SANDBOX = /\bsandbox\b/.test(location.hash);
 const UNIT = 1 / 100; // sim units -> metres
 const C = RULES.cell;
 /** Row of the level that sits at height 0 on screen. Fixed, so deeper ground (B-010) goes below
  *  the old bottom and the camera framing from B-009 stays the same. */
 const VIEW_ROWS = 20;
 
-type Tool = 1 | 2 | 3 | 4 | 5; // spikes, snap trap, seesaw, stone, dig
-const TOOLS: Tool[] = [1, 2, 3, 4, 5];
+type Tool = 1 | 2 | 3 | 4 | 5 | 6; // spikes, snap trap, seesaw, stone, dig, fan
+const TOOLS: Tool[] = [1, 2, 3, 4, 5, 6];
 const DIG: Tool = 5;
+const STONE: Tool = 4;
+/** The trap each trap tool places (index into TRAPS). */
+const TOOL_TRAP: Partial<Record<Tool, number>> = { 1: TrapKind.Spikes, 2: TrapKind.Snap, 3: TrapKind.Seesaw, 6: TrapKind.Fan };
 const TOOL_NAMES: Record<Tool, [string, string]> = {
-  1: ['Spikergrop', 'Spike pit'],
-  2: ['Slagfelle', 'Snap trap'],
-  3: ['Vippe', 'Seesaw'],
+  1: TRAPS[TrapKind.Spikes].name,
+  2: TRAPS[TrapKind.Snap].name,
+  3: TRAPS[TrapKind.Seesaw].name,
   4: ['Stein', 'Rock'],
   5: ['Grav', 'Dig'],
+  6: TRAPS[TrapKind.Fan].name,
 };
+/** Gear colours (index into GEAR): paper, silk. */
+const GEAR_COLOURS = [0xefe9d8, 0xd8423a];
 
 /** What the flock can know (index = Cause): the three trap kinds, then falls. */
 const KNOW_NAMES: [string, string][] = [['Spikergrop', 'Spike pit'], ['Slagfelle', 'Snap trap'], ['Vippe', 'Seesaw'], ['Fall', 'Falls']];
@@ -72,6 +84,8 @@ export class GameView {
   private routes = new THREE.Group();
   private routesKey = '';
   private showRoutes = true;
+  /** Fast forward on (F). */
+  private fast = false;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -88,6 +102,8 @@ export class GameView {
   private marks = new Map<number, THREE.Sprite>();
   private markTex = new Map<string, THREE.SpriteMaterial>();
   private splatted = new Set<number>();
+  /** Squirrels whose gear has been torn and shown in bits (B-012). */
+  private torn = new Set<number>();
   private gibs: Gib[] = [];
   private readonly hover: THREE.Mesh;
   private readonly hud = document.createElement('div');
@@ -131,11 +147,13 @@ export class GameView {
     version.className = 'hud';
     Object.assign(version.style, { left: '12px', bottom: '10px', fontSize: '16px', color: '#7a8496' });
     // The version, always on screen, so the tester can see that the newest build is running.
-    version.textContent = `${L('Versjon', 'Version')} ${BUILD}`;
+    version.textContent = `${L('Versjon', 'Version')} ${BUILD}${SANDBOX ? ' · SANDBOX' : ''}`;
     host.append(this.hud, this.banner, version);
 
     window.addEventListener('keydown', (e) => { if (e.code === 'F8') { e.preventDefault(); this.saveTape(); } });
     window.addEventListener('resize', () => this.resize());
+    // Typing #sandbox (or #no) into the address does not reload the page by itself.
+    window.addEventListener('hashchange', () => location.reload());
     this.restart();
     this.resize();
     // For checks in the dev server only: lets a test script read what the view aims at.
@@ -147,8 +165,8 @@ export class GameView {
 
   private restart(): void {
     const seed = 12345;
-    this.world = createWorld(seed, 1);
-    this.recorder = new TapeRecorder(seed, 1);
+    this.world = createWorld(seed, 1, SANDBOX);
+    this.recorder = new TapeRecorder(seed, 1, SANDBOX);
     this.acc = 0;
     this.pending = [];
     this.scene.remove(this.dyn);
@@ -159,6 +177,7 @@ export class GameView {
     this.stoneMeshes.clear();
     this.marks.clear();
     this.splatted.clear();
+    this.torn.clear();
     this.gibs = [];
     this.buildLevel();
     this.buildTerrain();
@@ -329,7 +348,8 @@ export class GameView {
     const w = this.world;
     this.routes.visible = this.showRoutes;
     const dangerSum = w.danger.reduce((a, b) => a + b, 0);
-    const key = `${w.terrainRev}:${dangerSum}:${tune('routeAlpha')}:${tune('routeWidth')}`;
+    const knownSum = w.known.reduce((a, b) => a + b, 0);
+    const key = `${w.terrainRev}:${dangerSum}:${knownSum}:${tune('routeAlpha')}:${tune('routeWidth')}`;
     if (key === this.routesKey) return;
     this.routesKey = key;
     for (const o of [...this.routes.children]) {
@@ -339,7 +359,7 @@ export class GameView {
       (mesh.material as THREE.Material).dispose();
     }
     const map = routeMap(w);
-    // Legs: [x0, y0, x1, y1, layer0, layer1, danger 0..1]
+    // Legs: [x0, y0, x1, y1, layer0, layer1, danger 0..1, known 0/1]
     const legs: number[][] = [];
     const dangerNear = (z: number, col: number) => {
       let d = 0;
@@ -349,12 +369,12 @@ export class GameView {
     for (const st of map.stretches) {
       for (let i = 1; i < st.points.length; i++) {
         const [x0, y0] = st.points[i - 1], [x1, y1] = st.points[i];
-        legs.push([x0, y0, x1, y1, st.z, st.z, dangerNear(st.z, st.cols[i - 1])]);
+        legs.push([x0, y0, x1, y1, st.z, st.z, dangerNear(st.z, st.cols[i - 1]), w.known[st.z * w.cols + st.cols[i - 1]]]);
       }
     }
     for (const m of map.crosses) {
       const x = m.c * C + C / 2;
-      legs.push([x, m.y0, x, m.y1, m.z0, m.z1, 0]);
+      legs.push([x, m.y0, x, m.y1, m.z0, m.z1, 0, w.known[m.z0 * w.cols + m.c] && w.known[m.z1 * w.cols + m.c] ? 1 : 0]);
     }
     const width = tune('routeWidth') / 100;
     const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: tune('routeAlpha') / 100, depthWrite: false });
@@ -362,18 +382,20 @@ export class GameView {
     mesh.count = legs.length;
     const a = new THREE.Vector3(), b = new THREE.Vector3(), mid = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const look = new THREE.Matrix4(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
-    const pale = new THREE.Color(0xf2ecd2), red = new THREE.Color(0xff2a2a), col = new THREE.Color();
+    // B-016: ways the flock knows are bright; ways nobody has reported home are dim and thin.
+    const pale = new THREE.Color(0xf2ecd2), dim = new THREE.Color(0x6e7380), red = new THREE.Color(0xff2a2a), col = new THREE.Color();
     const lift = 0.035; // just above the ground, so the line reads over the grass tops
-    legs.forEach(([x0, y0, x1, y1, z0, z1, d], i) => {
+    legs.forEach(([x0, y0, x1, y1, z0, z1, d, known], i) => {
       a.set(this.toX(x0), this.toY(y0) + lift, this.toZ(z0, x0));
       b.set(this.toX(x1), this.toY(y1) + lift, this.toZ(z1, x1));
       mid.copy(a).add(b).multiplyScalar(0.5);
       const len = a.distanceTo(b) + width;
       look.lookAt(b, a, Math.abs(b.y - a.y) > 0.9 * a.distanceTo(b) ? new THREE.Vector3(0, 0, 1) : up);
       q.setFromRotationMatrix(look);
-      m4.compose(mid, q, scl.set(width * (1 + d * 1.5), width * 0.5 * (1 + d), len)); // danger is wider, so it reads apart from blood
+      const thin = known || d > 0 ? 1 : 0.6;
+      m4.compose(mid, q, scl.set(width * thin * (1 + d * 1.5), width * 0.5 * (1 + d), len)); // danger is wider, so it reads apart from blood
       mesh.setMatrixAt(i, m4);
-      mesh.setColorAt(i, col.copy(pale).lerp(red, d));
+      mesh.setColorAt(i, col.copy(known ? pale : dim).lerp(red, d));
     });
     mesh.renderOrder = 2;
     this.routes.add(mesh);
@@ -416,7 +438,8 @@ export class GameView {
 
   private frame(): void {
     const now = performance.now();
-    this.acc = Math.min(this.acc + (now - this.last) / 1000, SIM_DT * MAX_STEPS_PER_FRAME);
+    const speed = this.fast ? FAST : 1;
+    this.acc = Math.min(this.acc + ((now - this.last) / 1000) * speed, SIM_DT * MAX_STEPS_PER_FRAME * speed);
     this.last = now;
     this.placeCamera();
     while (this.acc >= SIM_DT) {
@@ -427,6 +450,7 @@ export class GameView {
       if (a.toolCycle) this.tool = ((((this.tool - 1 + a.toolCycle) % TOOLS.length) + TOOLS.length) % TOOLS.length + 1) as Tool;
       if (a.orbitReset) { this.yaw = 0; this.pitch = 0; }
       if (a.routes) this.showRoutes = !this.showRoutes;
+      if (a.fast) this.fast = !this.fast;
       if (a.orbitX || a.orbitY) {
         const lim = (tune('camTurnMax') * Math.PI) / 180;
         this.yaw = Math.max(-lim, Math.min(lim, this.yaw - a.orbitX * 0.005));
@@ -438,9 +462,13 @@ export class GameView {
       }
       this.hoverCell = this.pointerCell(a.pointerX, a.pointerY);
       const cell = this.hoverCell;
-      if (a.accept && this.world.phase === 'prep') this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0, cz: 0 }));
+      if (a.accept && (this.world.phase === 'prep' || betweenWaves(this.world))) this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0, cz: 0 }));
       if (cell && a.stone) this.pending.push(pack({ cmd: Cmd.DropStone, ...cell }));
-      if (cell && a.use) this.pending.push(pack({ cmd: this.tool === 4 ? Cmd.DropStone : this.tool === DIG ? Cmd.Dig : (this.tool as Cmd), ...cell }));
+      if (cell && a.use) {
+        const trap = TOOL_TRAP[this.tool];
+        const cmd = this.tool === STONE ? Cmd.DropStone : this.tool === DIG ? Cmd.Dig : (TRAPS[trap!].cmd as Cmd);
+        this.pending.push(pack({ cmd, ...cell }));
+      }
       // One command per step, in order; a double click lands on two steps.
       const inputs = [this.pending.shift() ?? NO_INPUT];
       this.recorder.push(inputs);
@@ -553,6 +581,24 @@ export class GameView {
         spade.name = 'spade';
         g.add(spade);
       }
+      if (s.gear >= 0) {
+        // Gear (B-012): a pack on the back, and a canopy that opens over it when it glides.
+        const mat = new THREE.MeshStandardMaterial({ color: GEAR_COLOURS[s.gear] ?? 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.13), mat);
+        pack.position.set(-0.06, 0.22, 0);
+        pack.castShadow = true;
+        pack.name = 'pack';
+        const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), mat);
+        canopy.scale.y = 0.55;
+        canopy.position.y = 0.62;
+        canopy.castShadow = true;
+        canopy.name = 'canopy';
+        const lines = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.38, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0x333333, wireframe: true }));
+        lines.position.y = 0.42;
+        lines.rotation.x = Math.PI;
+        lines.name = 'lines';
+        g.add(pack, canopy, lines);
+      }
       this.dyn.add(g);
       this.squirrelMeshes.set(s.id, g);
     }
@@ -566,13 +612,26 @@ export class GameView {
     const size = tune('squirrelSize') / 100;
     g.visible = true;
     g.scale.set(s.dir * size, size, size);
-    const layer = s.state === 'cross' ? s.crossFrom + ((s.crossTo - s.crossFrom) * s.crossT) / RULES.crossSteps : s.z;
+    // Crossing at a bridge, or drifting through the air to another layer (blown by a Fan, or a
+    // silk parachute steering, B-012): slide between the two layers.
+    const drifting = s.driftStep >= 0 && this.world.step - s.driftStep < RULES.driftShow;
+    const layer = s.state === 'cross' ? s.crossFrom + ((s.crossTo - s.crossFrom) * s.crossT) / RULES.crossSteps
+      : drifting ? s.driftFrom + ((s.z - s.driftFrom) * (this.world.step - s.driftStep)) / RULES.driftShow : s.z;
     g.position.set(this.toX(s.x), this.toY(s.y), this.toZ(layer, s.x));
     // Follow the path's turn; while crossing, face into (or out of) the screen towards the next layer.
     g.rotation.y = this.yawAt(layer, s.x) + (s.state === 'cross' ? (s.crossTo > s.crossFrom ? 1 : -1) * s.dir * Math.PI / 2 : 0);
     // Climbing: nose up the wall. Climbing down (it knows falls): head first, like a real squirrel.
     g.rotation.z = s.state === 'climb' ? s.dir * Math.PI / 2 * 0.9 : s.state === 'descend' ? -s.dir * Math.PI / 2 * 0.9
       : s.state === 'air' ? Math.max(-0.6, Math.min(0.6, -s.vy / 900)) * s.dir : 0;
+    const pack = g.getObjectByName('pack');
+    if (pack) {
+      const intact = s.gear >= 0;
+      pack.visible = intact && !s.glide;
+      g.getObjectByName('canopy')!.visible = intact && s.glide;
+      g.getObjectByName('lines')!.visible = intact && s.glide;
+      if (s.glide) g.rotation.z = Math.sin((performance.now() / 1000) * 3 + s.id) * 0.12; // sway under the canopy
+      if (!intact && !this.torn.has(s.id)) { this.torn.add(s.id); this.tear(s, pack as THREE.Mesh); }
+    }
     const spade = g.getObjectByName('spade');
     if (spade) spade.rotation.z = s.state === 'dig' ? -1.2 + Math.abs(Math.sin((performance.now() / 1000) * 7)) * 1.1 : -0.5;
     const tail = g.getObjectByName('tail')!;
@@ -633,6 +692,17 @@ export class GameView {
     this.dyn.add(stain);
   }
 
+  /** Gear torn off (a Fan rips a paper parachute): a burst of scraps in the gear's colour. */
+  private tear(s: Squirrel, pack: THREE.Mesh): void {
+    const x = this.toX(s.x), y = this.toY(s.y) + 0.5, z = this.toZ(s.z, s.x);
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.005, 0.07), pack.material as THREE.Material);
+      m.position.set(x, y, z);
+      this.dyn.add(m);
+      this.gibs.push({ mesh: m, vx: (Math.random() - 0.5) * 2, vy: Math.random() * 2.5 + 0.5, vz: (Math.random() - 0.5) * 1.5, life: 1.5 + Math.random(), layer: s.z });
+    }
+  }
+
   private drawGibs(): void {
     const dt = 1 / 60;
     for (const g of this.gibs) {
@@ -680,6 +750,29 @@ export class GameView {
         const pb = new THREE.Group(); pb.position.set(s * 0.45, 0.05, 0); jawB.position.x = -s * 0.225; pb.add(jawB); pb.name = 'b';
         for (const m of [base, jawA, jawB]) m.castShadow = true;
         g.add(base, pa, pb);
+      } else if (t.kind === TrapKind.Fan) {
+        // A box with spinning blades, and a faint column of wind as high as it reaches, with an
+        // arrow at the top towards the layer it blows them to (B-012).
+        const box = new THREE.Mesh(new THREE.BoxGeometry(s * 0.8, 0.08, 0.3), this.mats.metal);
+        box.position.y = 0.04;
+        box.castShadow = true;
+        const blades = new THREE.Group();
+        for (let i = 0; i < 3; i++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.01, 0.06), this.mats.wood);
+          b.rotation.y = (i * Math.PI * 2) / 3;
+          b.position.set(Math.cos((i * Math.PI * 2) / 3) * 0.08, 0, -Math.sin((i * Math.PI * 2) / 3) * 0.08);
+          blades.add(b);
+        }
+        blades.position.y = 0.1;
+        blades.name = 'blades';
+        const reach = (TRAPS[TrapKind.Fan].reach + 1) * s;
+        const col = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, reach, 0.3), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.07, depthWrite: false }));
+        col.position.y = reach / 2;
+        const back = t.cz < this.world.layers - 1;
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 8), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.6 }));
+        arrow.rotation.x = back ? -Math.PI / 2 : Math.PI / 2;
+        arrow.position.set(0, reach * 0.5, back ? -0.2 : 0.2);
+        g.add(box, blades, col, arrow);
       } else {
         const pivot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 3), this.mats.wood);
         pivot.position.y = 0.06;
@@ -703,6 +796,8 @@ export class GameView {
     } else if (t.kind === TrapKind.Seesaw) {
       const k = since < 30 ? Math.sin((since / 30) * Math.PI) : 0;
       g.getObjectByName('plank')!.rotation.z = -0.25 + k * 0.7;
+    } else if (t.kind === TrapKind.Fan) {
+      g.getObjectByName('blades')!.rotation.y = (performance.now() / 1000) * (since < 30 ? 40 : 14);
     }
   }
 
@@ -730,7 +825,7 @@ export class GameView {
     if (!c || this.world.phase === 'done') { this.hover.visible = false; return; }
     this.hover.rotation.y = this.yawAt(c.cz, c.cx * C + C / 2);
     this.hover.visible = true;
-    const isStone = this.tool === 4;
+    const isStone = this.tool === STONE;
     if (isStone) {
       this.hover.scale.set(0.5, this.world.rows, 0.5);
       this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY((this.world.rows * C) / 2), this.toZ(c.cz, c.cx * C + C / 2));
@@ -748,8 +843,34 @@ export class GameView {
 
   private memoryText(lang: 'no' | 'en'): string {
     const parts = this.world.memory.map((lvl, k) => (lvl ? `${KNOW_NAMES[k][lang === 'no' ? 0 : 1]} ${'!'.repeat(Math.min(3, lvl))}${lvl > 3 ? lvl : ''}` : '')).filter(Boolean);
-    if (this.world.memory[Cause.Fall] >= RULES.diggerAt) parts.push(lang === 'no' ? 'sender Diggers' : 'sends Diggers');
+    if (this.world.memory[KNOW_FALL] >= RULES.diggerAt) parts.push(lang === 'no' ? 'sender Diggers' : 'sends Diggers');
     return parts.length ? parts.join(' · ') : lang === 'no' ? 'ingenting ennå' : 'nothing yet';
+  }
+
+  /**
+   * The flock's gear (B-012): what it makes now, and how close it is to the next. Counts the deaths
+   * its escapees reported home, so the player sees the answer coming and can choose not to feed it.
+   */
+  private gearText(lang: 'no' | 'en'): string {
+    // Counting reported deaths walks the whole flock; only redo it when something changed.
+    const key = `${this.world.reported.length}:${this.world.squirrels.length}:${this.world.step < this.gearStep}`;
+    this.gearStep = this.world.step;
+    if (key !== this.gearKey[lang]) { this.gearKey[lang] = key; this.gearShown[lang] = this.gearTextNow(lang); }
+    return this.gearShown[lang];
+  }
+  private gearKey: Record<string, string> = {};
+  private gearShown: Record<string, string> = {};
+  private gearStep = 0;
+  private gearTextNow(lang: 'no' | 'en'): string {
+    const no = lang === 'no';
+    let have = -1;
+    GEAR.forEach((g, i) => { if (reportedCount(this.world, g.answers) >= g.after) have = i; });
+    const now = have < 0 ? (no ? 'ingenting' : 'nothing') : `${GEAR[have].name[no ? 0 : 1]} (${no ? 'hvert' : 'every'} ${GEAR[have].every}.)`;
+    const next = GEAR[have + 1];
+    if (!next) return now;
+    const n = Math.min(next.after, reportedCount(this.world, next.answers));
+    const what = next.answers === 'fall' ? (no ? 'fall meldt hjem' : 'falls reported home') : next.answers;
+    return `${now} · ${no ? 'neste' : 'next'}: ${next.name[no ? 0 : 1]} (${what} ${n}/${next.after})`;
   }
 
   /** How many places the flock remembers as deadly (the red bits on the route lines). */
@@ -765,9 +886,17 @@ export class GameView {
     return this.aim < 0 ? `auto · ${at}` : `${names[this.aim]} (${lang === 'no' ? 'låst' : 'locked'})`;
   }
 
+  /** The world's hash for the HUD, only every half second: a long sandbox world is big to hash. */
+  private hashText(): string {
+    if (this.world.step - this.hashStep >= 30 || this.world.step < this.hashStep) { this.hashStep = this.world.step; this.hashShown = stateHash(this.world).slice(0, 8); }
+    return this.hashShown;
+  }
+  private hashStep = -1e9;
+  private hashShown = '';
+
   private drawHud(): void {
     const w = this.world;
-    const total = RULES.waves * RULES.perWave;
+    const total = roundTotal(w) === Infinity ? '∞' : roundTotal(w);
     const tools = TOOLS.map((t) => {
       const name = L(...TOOL_NAMES[t]);
       return t === this.tool ? `[${t} ${name}]` : ` ${t} ${name} `;
@@ -775,16 +904,17 @@ export class GameView {
     const stoneLeft = Math.max(0, w.stoneReady - w.step);
     const lines = [
       tools,
-      L(`Feller igjen: ${w.budget}   Graving igjen: ${w.digsLeft}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
-        `Traps left: ${w.budget}   Digs left: ${w.digsLeft}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
+      L(`Feller igjen: ${w.sandbox ? '∞' : w.budget}   Graving igjen: ${w.sandbox ? '∞' : w.digsLeft}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
+        `Traps left: ${w.sandbox ? '∞' : w.budget}   Digs left: ${w.sandbox ? '∞' : w.digsLeft}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
       L(`Sikter på: ${this.aimText('no')}   (Q/E bytter)`, `Aiming at: ${this.aimText('en')}   (Q/E to change)`),
       L(`Flokken vet: ${this.memoryText('no')}`, `The scurry knows: ${this.memoryText('en')}`),
       L(`Flokken unngår: ${this.dangerText('no')}`, `The scurry avoids: ${this.dangerText('en')}`),
+      L(`Flokken lager: ${this.gearText('no')}`, `The scurry makes: ${this.gearText('en')}`),
       L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
-      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–5: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · mellomrom: slipp dem løs · R: på nytt · F2: justering',
-        'Left click: use · right click: rock · wheel/1–5: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · space: release them · R: restart · F2: tuning'),
-      `${L('steg', 'step')} ${w.step} · ${stateHash(w).slice(0, 8)}`,
+      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · F: spol fram · mellomrom: slipp dem løs (eller neste bølge) · R: på nytt · F2: justering',
+        'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · F: fast forward · space: release them (or the next wave) · R: restart · F2: tuning'),
+      `${L('steg', 'step')} ${w.step} · ${this.hashText()}${this.fast ? `   »» ${FAST}x (F)` : ''}`,
     ];
     this.hud.textContent = lines.join('\n');
     if (w.phase === 'prep') {
@@ -795,8 +925,16 @@ export class GameView {
         ? L(`Ingen slapp unna!  ${score(w)} poeng`, `None escaped!  ${score(w)} points`)
         : L(`${w.escaped} slapp unna · ${score(w)} poeng · R for ny runde`, `${w.escaped} escaped · ${score(w)} points · R to play again`);
     } else {
-      const wave = Math.floor(w.runStep / RULES.waveEvery);
-      this.banner.textContent = wave < RULES.waves && w.runStep % RULES.waveEvery < 90 ? L(`Bølge ${wave + 1}`, `Wave ${wave + 1}`) : '';
+      const wave = Math.ceil(w.spawned / RULES.perWave);
+      if (betweenWaves(w) && w.spawned > 0) {
+        // B-015: the next wave waits for the last one to be dead or home.
+        const n = wave + 1;
+        this.banner.textContent = w.waveAt < 0
+          ? L(`Bølge ${n} venter til bølge ${wave} er ferdig · mellomrom: nå`, `Wave ${n} waits until wave ${wave} is done · space: now`)
+          : L(`Bølge ${n} om ${Math.ceil((w.waveAt - w.runStep) / 60)}`, `Wave ${n} in ${Math.ceil((w.waveAt - w.runStep) / 60)}`);
+      } else {
+        this.banner.textContent = w.runStep - w.waveStart < 90 ? L(`Bølge ${wave}`, `Wave ${wave}`) : '';
+      }
     }
   }
 }
