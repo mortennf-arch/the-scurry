@@ -2,6 +2,7 @@ import { LEVEL1 } from '../data/level1';
 import { MATERIALS } from '../data/materials';
 import { SIM_DT } from '../config';
 import { nextRandom } from './rng';
+import { chooseLayer } from './routes';
 import { Cmd, unpack } from './simInput';
 
 // The game logic. It knows nothing about three.js, the screen or input devices: it takes the world
@@ -28,7 +29,7 @@ export const RULES = {
   waves: 3,
   perWave: 10,
   spawnEvery: 45,        // steps between squirrels in a wave
-  waveEvery: 15 * 60,    // steps from one wave's start to the next
+  waveEvery: 30 * 60,    // steps from one wave's start to the next (B-011: 30 s, so escapees get home and warn the next wave)
   trapBudget: 9,
   crossSteps: 40,        // steps a squirrel takes to move to a neighbouring layer
   layerReach: 120,       // a layer apart counts as this far, for who sees a death
@@ -50,6 +51,9 @@ export const RULES = {
   diggerAt: 2,           // the flock sends Diggers once it knows falls this deep
   diggerEvery: 4,        // then every this-many-th squirrel is a Digger
   digWork: 75,           // steps a Digger works on one cell before it gives way
+  dangerCost: 900,       // a remembered death on a stretch makes it this many steps dearer (B-011)
+  willSpread: 240,       // each squirrel adds up to this many steps of its own will to each choice
+  seenMax: 8,            // places one squirrel can remember having seen a death
 } as const;
 
 /** How many layers deep every level is. */
@@ -101,6 +105,8 @@ export interface Squirrel {
   digger: boolean;
   /** Steps worked on the cell under its feet (state 'dig'). */
   digT: number;
+  /** Cells (z * cols + column) where it saw a death; the flock learns them if it gets home (B-011). */
+  seen: number[];
 }
 
 export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number }
@@ -121,6 +127,11 @@ export interface World {
   terrainRev: number;
   /** Cells the player may still dig this round. */
   digsLeft: number;
+  /**
+   * The flock's memory of places, per (layer, column): how many deaths there it has heard of from
+   * squirrels that got home. Makes that stretch dearer on the route map (B-011).
+   */
+  danger: number[];
   spawn: { x: number; y: number; z: number };
   goals: { cx: number; cy: number; cz: number }[];
   nextId: number;
@@ -154,7 +165,7 @@ export function createWorld(seed: number, _players: number): World {
     if (ch === 'G') goals.push({ cx: c, cy: r, cz: z });
   })));
   return {
-    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, spawn, goals,
+    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: new Array(KNOW_KINDS).fill(0), kills: 0, combos: 0, escaped: 0,
   };
@@ -255,6 +266,13 @@ function witness(w: World, victim: Squirrel): void {
   const r = RULES.witnessRange;
   // A fall is seen where it started (at the edge), not at the bottom of the hole.
   const vy = kind === Cause.Fall ? victim.peakY : victim.y;
+  // Everyone near remembers the place (B-011), whatever they already knew about the trap.
+  const place = victim.z * w.cols + Math.floor(victim.x / C);
+  for (const o of w.squirrels) {
+    if (o.state === 'dead' || o.state === 'safe' || o.seen.includes(place)) continue;
+    const dx = o.x - victim.x, dy = o.y - vy, dz = (o.z - victim.z) * RULES.layerReach;
+    if (dx * dx + dy * dy + dz * dz <= r * r && o.seen.length < RULES.seenMax) o.seen.push(place);
+  }
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.knows[kind] >= level) continue;
     if (kind === Cause.Fall && o.state === 'air') continue; // already falling: too late to learn that one
@@ -326,7 +344,7 @@ function spawnSquirrels(w: World): void {
   w.squirrels.push({
     id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
-    crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0,
+    crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
   });
   w.spawned++;
 }
@@ -347,9 +365,9 @@ function land(w: World, s: Squirrel): void {
 
 /**
  * Standing in the middle of a crossing cell it has not decided on yet, a squirrel picks a layer:
- * stay, or one of the neighbouring layers that has a crossing in the same column. For now the pick
- * is a coin toss (seeded), so the scurry spreads over all three layers; choosing on purpose is the
- * route map's job (planned B-011). Returns true if it set off.
+ * stay, or one of the neighbouring layers that has a crossing in the same column. It picks the
+ * cheapest way home on the route map (time plus remembered danger, plus a little will of its own;
+ * see routes.ts). Returns true if it set off.
  */
 function tryCross(w: World, s: Squirrel): boolean {
   const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
@@ -362,7 +380,7 @@ function tryCross(w: World, s: Squirrel): boolean {
     const z = s.z + dz;
     for (let r = cy - 3; r <= cy + 3; r++) if (cellAt(w, cx, r, z) === Cell.Crossing && standable(w, cx, r, z)) { options.push(z); break; }
   }
-  const to = options[Math.floor(nextRandom(w) * options.length)];
+  const to = chooseLayer(w, s, cx, options, () => nextRandom(w));
   if (to === s.z) return false;
   let ry = cy - 3;
   while (cellAt(w, cx, ry, to) !== Cell.Crossing) ry++;
@@ -500,6 +518,7 @@ export function stepWorld(world: World, inputs: number[]): void {
         s.state = 'safe';
         w.escaped++;
         for (let k = 0; k < w.memory.length; k++) w.memory[k] = Math.max(w.memory[k], s.knows[k]); // the whole flock now knows
+        for (const key of s.seen) w.danger[key]++; // ...and where it is dangerous
       }
     }
     moveStones(w);

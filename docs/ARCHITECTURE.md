@@ -18,7 +18,7 @@ Version 0.3 – 05.12.2026. Living document in English; update it when the struc
 | Path | What |
 |---|---|
 | `src/config.ts` | Storage prefix, view size, sim rate |
-| `src/core/` | Simulation: world, rules, rng, maths, tape, state hash |
+| `src/core/` | Simulation: world, rules, route map, rng, maths, tape, state hash |
 | `src/input/` | Actions, keyboard layouts A/B, gamepads, player assignment |
 | `src/view/` | three.js presentation: renderer, camera, lights, meshes, HUD |
 | `src/debug/` | F2 tuning panel |
@@ -29,7 +29,7 @@ Version 0.3 – 05.12.2026. Living document in English; update it when the struc
 
 ## Level, layers and movement (B-005)
 - `World.cells` holds one value per (layer, row, column): the index of its material in `src/data/materials.ts` (air, dirt, crossing = air a squirrel may change layer from, bedrock). The sim reads only the material flags (`solid`, `diggable`). All reads go through `cellAt` / `solidAt` / `standable`; every write goes through `setCell`, which bumps `World.terrainRev`. Level data: `src/data/level1.ts`, one string grid per layer.
-- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. Today the choice at a crossing is a seeded coin toss; the route map (planned B-011) replaces it.
+- A squirrel has `x`, `y` and `z` (layer). Changing layer is the state `cross`: it stands still in x, moves its feet height from one floor to the other over `RULES.crossSteps`, and its layer flips halfway. The choice at a crossing comes from the route map (B-011).
 - Traps and stones belong to one layer. Witnessing counts a layer apart as `RULES.layerReach` sim units.
 - Planned next (see the architecture doc of 04.12 and backlog): materials and digging, a route map the flock chooses on and the player sees, abilities that open moves, and traps as data with tags.
 
@@ -37,6 +37,14 @@ Version 0.3 – 05.12.2026. Living document in English; update it when the struc
 - `Cmd.Dig` turns a diggable cell into air (`canDig`: digs left, not under a trap or goal). The player has `RULES.digBudget` per round.
 - Falls are a fourth kind of knowledge (`KNOW_KINDS`, index = `Cause.Fall`). A squirrel that knows falls takes state `descend` at a deadly edge (`atDeadlyEdge`) instead of walking off. A Digger (`Squirrel.digger`, sent once `memory[Fall] >= RULES.diggerAt`) takes state `dig` and removes the cell under its feet after `RULES.digWork` steps, until the drop ahead is safe.
 - The view rebuilds the ground when `terrainRev` changes (`buildTerrain`), one instanced mesh per layer and material, and throws dirt where a cell vanished. Row `VIEW_ROWS` (20) sits at screen height 0, so deeper levels go further down without moving the camera.
+
+## Route map (B-011)
+- `src/core/routes.ts` builds the map from the cells: nodes are standable crossing cells (plus the spawn); from each, an ideal walker is traced to the right (climb, step, drop; descend for squirrels that know falls) to the next crossing or goal. Each stretch has a time cost per group (knows falls or not), the deadly flag, and a polyline for the view.
+- The map is cached per world by `terrainRev` in a WeakMap, never stored in the world: it is a pure function of the cells, so it stays deterministic and out of the hash.
+- `chooseLayer` prices each option at a crossing: cross cost + stretch time + remembered danger (`World.danger` per layer and column, plus the squirrel's own `seen`) + `nextRandom * willSpread`, recursing through later crossings. Cheapest wins.
+- Danger: a witness of a death records the place in `Squirrel.seen`; on escape those places are added to `World.danger`.
+- `routes.ts` and `world.ts` import each other, so `routes.ts` reads `RULES` only inside functions.
+- The view draws the stretches as thin instanced ribbons (`drawRoutes`), red and wider near remembered deaths; V toggles them.
 
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it (with Dig, the box itself), a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).
