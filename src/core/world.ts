@@ -1,5 +1,6 @@
 import { LEVEL1 } from '../data/level1';
 import { MATERIALS } from '../data/materials';
+import { TRAPS } from '../data/traps';
 import { SIM_DT } from '../config';
 import { nextRandom } from './rng';
 import { chooseLayer } from './routes';
@@ -33,7 +34,6 @@ export const RULES = {
   trapBudget: 9,
   crossSteps: 40,        // steps a squirrel takes to move to a neighbouring layer
   layerReach: 120,       // a layer apart counts as this far, for who sees a death
-  snapReload: 2 * 60,
   stoneCooldown: 3 * 60,
   stoneRadius: 18,
   stoneLife: 90,         // steps a stone lies on the ground before it is cleared away
@@ -235,7 +235,7 @@ function trapUnder(w: World, s: Squirrel): Trap | undefined {
   return w.traps.find((t) => t.cx === cx && t.cy === cy && t.cz === s.z);
 }
 
-function kill(w: World, s: Squirrel, cause: Cause): void {
+function kill(w: World, s: Squirrel, cause: number): void {
   s.state = 'dead';
   s.cause = cause;
   s.deadStep = w.step;
@@ -299,9 +299,10 @@ function tryHop(w: World, s: Squirrel): boolean {
   let cy = Math.floor((s.y - 1) / C);
   while (cy < w.rows - 1 && !cellSolid(w, next, cy + 1, s.z)) cy++;
   const first = trapAt(w, next, cy, s.z);
-  if (!first || s.knows[first.kind] === 0) return false;
+  const know = first ? TRAPS[first.kind].know : -1;
+  if (!first || know < 0 || s.knows[know] === 0) return false;
   const ids = [first.id];
-  while (ids.length < s.knows[first.kind]) {
+  while (ids.length < s.knows[know]) {
     const t = trapAt(w, next + s.dir * ids.length, cy, s.z);
     if (!t || t.kind !== first.kind) break;
     ids.push(t.id);
@@ -320,8 +321,9 @@ function tryHop(w: World, s: Squirrel): boolean {
 function applyCommand(w: World, packed: number): void {
   const { cmd, cx, cy, cz } = unpack(packed);
   if (cmd === Cmd.Release && w.phase === 'prep') { w.phase = 'run'; return; }
-  if (cmd >= Cmd.PlaceSpikes && cmd <= Cmd.PlaceSeesaw && canPlace(w, cx, cy, cz)) {
-    w.traps.push({ id: w.nextId++, kind: (cmd - 1) as TrapKind, cx, cy, cz, reload: 0, firedStep: -1 });
+  const kind = TRAPS.findIndex((d) => d.cmd === cmd);
+  if (kind >= 0 && canPlace(w, cx, cy, cz)) {
+    w.traps.push({ id: w.nextId++, kind: kind as TrapKind, cx, cy, cz, reload: 0, firedStep: -1 });
     w.budget--;
   }
   if (cmd === Cmd.DropStone && canDropStone(w) && cx < w.cols && cz < w.layers) {
@@ -355,8 +357,8 @@ function land(w: World, s: Squirrel): void {
   s.hop = [];
   if (s.y - s.peakY > RULES.deadlyFall) {
     // A deadly fall right after a seesaw throw is the seesaw's kill, not a combo.
-    const thrown = s.touchKind === TrapKind.Seesaw && w.step - s.touchStep <= RULES.comboWindow;
-    kill(w, s, thrown ? Cause.Seesaw : Cause.Fall);
+    const thrown = s.touchKind >= 0 && TRAPS[s.touchKind].effect === 'fling' && w.step - s.touchStep <= RULES.comboWindow;
+    kill(w, s, thrown ? s.touchKind : Cause.Fall);
     return;
   }
   s.state = 'walk';
@@ -463,27 +465,32 @@ function atDeadlyEdge(w: World, s: Squirrel, ahead: number): boolean {
   return cy * C - s.y > RULES.deadlyFall;
 }
 
+/**
+ * The trap in a squirrel's cell acts on it, by the trap's data (src/data/traps.ts): its trigger
+ * says when, its effect says what. Column traps act in columnTraps instead.
+ */
 function trapsAct(w: World, s: Squirrel): void {
   if (s.state === 'dead' || s.state === 'safe' || s.state === 'climb' || s.state === 'descend') return;
   const t = trapUnder(w, s);
   if (!t || s.hop.includes(t.id)) return;
-  if (t.kind === TrapKind.Spikes) {
-    kill(w, s, Cause.Spikes);
-    t.firedStep = w.step;
-  } else if (t.kind === TrapKind.Snap && t.reload === 0 && s.state === 'walk') {
+  const d = TRAPS[t.kind];
+  if (d.trigger === 'column' || (d.reload > 0 && t.reload > 0)) return;
+  if (d.trigger === 'step' && s.state !== 'walk') return;
+  if (d.effect === 'kill') {
+    kill(w, s, t.kind);
+  } else if (d.effect === 'killCell') {
     // The jaws shut on everything in the cell.
-    for (const o of w.squirrels) if ((o.state === 'walk' || o.state === 'air') && !o.hop.includes(t.id) && trapUnder(w, o) === t) kill(w, o, Cause.Snap);
-    t.reload = RULES.snapReload;
-    t.firedStep = w.step;
-  } else if (t.kind === TrapKind.Seesaw && s.state === 'walk') {
+    for (const o of w.squirrels) if ((o.state === 'walk' || o.state === 'air') && !o.hop.includes(t.id) && trapUnder(w, o) === t) kill(w, o, t.kind);
+  } else if (d.effect === 'fling') {
     s.state = 'air';
     s.vy = -(RULES.flingUp + nextRandom(w) * RULES.flingUpVar);
     s.vx = s.dir * (RULES.flingSide + nextRandom(w) * RULES.flingSideVar);
     s.peakY = s.y;
-    s.touchKind = TrapKind.Seesaw;
+    s.touchKind = t.kind;
     s.touchStep = w.step;
-    t.firedStep = w.step;
   }
+  if (d.reload > 0) t.reload = d.reload;
+  t.firedStep = w.step;
 }
 
 function moveStones(w: World): void {
