@@ -12,6 +12,8 @@ export interface KeyLayout {
   layerFront: string[]; layerBack: string[];
   /** Turn the camera left/right; put it back. */
   turnLeft: string[]; turnRight: string[]; turnReset: string[];
+  /** Show/hide the route lines. */
+  routes: string[];
 }
 
 // KeyboardEvent.code values are physical key positions, so the layouts work on Norwegian keyboards too.
@@ -21,13 +23,13 @@ export const LAYOUT_A: KeyLayout = {
   pause: ['Escape', 'KeyP'], debug: ['F2'], back: ['Escape'],
   tools: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'], restart: ['KeyR'],
   layerFront: ['KeyQ'], layerBack: ['KeyE'],
-  turnLeft: ['KeyZ'], turnRight: ['KeyX'], turnReset: ['KeyC'],
+  turnLeft: ['KeyZ'], turnRight: ['KeyX'], turnReset: ['KeyC'], routes: ['KeyV'],
 };
 
 export const LAYOUT_B: KeyLayout = {
   id: 'kbB', label: L('Tastatur B (piler + enter)', 'Keyboard B (arrows + enter)'),
   left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Enter', 'NumpadEnter'], b: ['ShiftRight'],
-  pause: [], debug: [], back: ['Backspace'], tools: [], restart: [], layerFront: [], layerBack: [], turnLeft: [], turnRight: [], turnReset: [],
+  pause: [], debug: [], back: ['Backspace'], tools: [], restart: [], layerFront: [], layerBack: [], turnLeft: [], turnRight: [], turnReset: [], routes: [],
 };
 
 /** Key state, once for the whole page; every layout reads from it. */
@@ -69,7 +71,7 @@ export class KeyboardDevice implements InputDevice {
     this.label = layout.label;
     this.keys = tracker ??= new KeyTracker();
     const l = layout;
-    this.keys.register([...l.left, ...l.right, ...l.up, ...l.down, ...l.a, ...l.b, ...l.debug, ...l.back, ...l.tools, ...l.restart, ...l.layerFront, ...l.layerBack, ...l.turnLeft, ...l.turnRight, ...l.turnReset]);
+    this.keys.register([...l.left, ...l.right, ...l.up, ...l.down, ...l.a, ...l.b, ...l.debug, ...l.back, ...l.tools, ...l.restart, ...l.layerFront, ...l.layerBack, ...l.turnLeft, ...l.turnRight, ...l.turnReset, ...l.routes]);
   }
 
   poll(): ActionState {
@@ -82,7 +84,7 @@ export class KeyboardDevice implements InputDevice {
     a.b = held(l.b);
     a.navX = a.moveX;
     a.navY = a.moveY;
-    const pressed = this.keys.take([...l.a, ...l.back, ...l.pause, ...l.debug, ...l.tools, ...l.restart, ...l.layerFront, ...l.layerBack, ...l.turnReset]);
+    const pressed = this.keys.take([...l.a, ...l.back, ...l.pause, ...l.debug, ...l.tools, ...l.restart, ...l.layerFront, ...l.layerBack, ...l.turnReset, ...l.routes]);
     const hit = (codes: string[]) => codes.some((c) => pressed.has(c));
     a.accept = hit(l.a);
     a.back = hit(l.back);
@@ -92,6 +94,7 @@ export class KeyboardDevice implements InputDevice {
     a.layerStep = (hit(l.layerBack) ? 1 : 0) - (hit(l.layerFront) ? 1 : 0);
     a.orbitX = ((held(l.turnRight) ? 1 : 0) - (held(l.turnLeft) ? 1 : 0)) * 4; // held keys turn like a slow drag
     a.orbitReset = hit(l.turnReset);
+    a.routes = hit(l.routes);
     l.tools.forEach((c, i) => { if (pressed.has(c)) a.tool = i + 1; });
     return a;
   }

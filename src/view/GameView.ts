@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SIM_DT } from '../config';
 import { Cause, Cell, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
 import { TapeRecorder } from '../core/tape';
+import { routeMap } from '../core/routes';
 import { Cmd, NO_INPUT, pack } from '../core/simInput';
 import { stateHash } from '../core/stateHash';
 import { toggleTuning, tune } from '../debug/tuning';
@@ -67,6 +68,10 @@ export class GameView {
   private terrain = new THREE.Group();
   private terrainRev = -1;
   private seenCells: number[] = [];
+  /** Route lines (B-011), rebuilt when the ground or the flock's memory of danger changes. */
+  private routes = new THREE.Group();
+  private routesKey = '';
+  private showRoutes = true;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -198,6 +203,9 @@ export class GameView {
     this.terrain = new THREE.Group();
     this.terrainRev = -1;
     this.dyn.add(this.terrain);
+    this.routes = new THREE.Group();
+    this.routesKey = '';
+    this.dyn.add(this.routes);
     // The bottom of the trenches between the layers.
     const trench = new THREE.Mesh(new THREE.PlaneGeometry(w.cols * s + 4, 30), new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 1 }));
     trench.rotation.x = -Math.PI / 2;
@@ -312,6 +320,65 @@ export class GameView {
     }
   }
 
+  /**
+   * The route map drawn on the level (B-011): a thin line along every way the scurry can go, the
+   * same map the squirrels choose on. Where the flock remembers a death, the line turns red. The
+   * player sees the choices and the danger, not who picks what. V hides the lines.
+   */
+  private drawRoutes(): void {
+    const w = this.world;
+    this.routes.visible = this.showRoutes;
+    const dangerSum = w.danger.reduce((a, b) => a + b, 0);
+    const key = `${w.terrainRev}:${dangerSum}:${tune('routeAlpha')}:${tune('routeWidth')}`;
+    if (key === this.routesKey) return;
+    this.routesKey = key;
+    for (const o of [...this.routes.children]) {
+      this.routes.remove(o);
+      const mesh = o as THREE.InstancedMesh;
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    const map = routeMap(w);
+    // Legs: [x0, y0, x1, y1, layer0, layer1, danger 0..1]
+    const legs: number[][] = [];
+    const dangerNear = (z: number, col: number) => {
+      let d = 0;
+      for (let c = col - 1; c <= col + 1; c++) if (c >= 0 && c < w.cols) d = Math.max(d, w.danger[z * w.cols + c] * (c === col ? 1 : 0.6));
+      return Math.min(1, d / 2 + (d > 0 ? 0.35 : 0));
+    };
+    for (const st of map.stretches) {
+      for (let i = 1; i < st.points.length; i++) {
+        const [x0, y0] = st.points[i - 1], [x1, y1] = st.points[i];
+        legs.push([x0, y0, x1, y1, st.z, st.z, dangerNear(st.z, st.cols[i - 1])]);
+      }
+    }
+    for (const m of map.crosses) {
+      const x = m.c * C + C / 2;
+      legs.push([x, m.y0, x, m.y1, m.z0, m.z1, 0]);
+    }
+    const width = tune('routeWidth') / 100;
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: tune('routeAlpha') / 100, depthWrite: false });
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, Math.max(1, legs.length));
+    mesh.count = legs.length;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), mid = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const look = new THREE.Matrix4(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
+    const pale = new THREE.Color(0xf2ecd2), red = new THREE.Color(0xff2a2a), col = new THREE.Color();
+    const lift = 0.035; // just above the ground, so the line reads over the grass tops
+    legs.forEach(([x0, y0, x1, y1, z0, z1, d], i) => {
+      a.set(this.toX(x0), this.toY(y0) + lift, this.toZ(z0, x0));
+      b.set(this.toX(x1), this.toY(y1) + lift, this.toZ(z1, x1));
+      mid.copy(a).add(b).multiplyScalar(0.5);
+      const len = a.distanceTo(b) + width;
+      look.lookAt(b, a, Math.abs(b.y - a.y) > 0.9 * a.distanceTo(b) ? new THREE.Vector3(0, 0, 1) : up);
+      q.setFromRotationMatrix(look);
+      m4.compose(mid, q, scl.set(width * (1 + d * 1.5), width * 0.5 * (1 + d), len)); // danger is wider, so it reads apart from blood
+      mesh.setMatrixAt(i, m4);
+      mesh.setColorAt(i, col.copy(pale).lerp(red, d));
+    });
+    mesh.renderOrder = 2;
+    this.routes.add(mesh);
+  }
+
   /** Cell index in World.cells -> (column, row, layer). */
   private cellOf(i: number): [number, number, number] {
     const w = this.world;
@@ -359,6 +426,7 @@ export class GameView {
       if (a.tool) this.tool = a.tool as Tool;
       if (a.toolCycle) this.tool = ((((this.tool - 1 + a.toolCycle) % TOOLS.length) + TOOLS.length) % TOOLS.length + 1) as Tool;
       if (a.orbitReset) { this.yaw = 0; this.pitch = 0; }
+      if (a.routes) this.showRoutes = !this.showRoutes;
       if (a.orbitX || a.orbitY) {
         const lim = (tune('camTurnMax') * Math.PI) / 180;
         this.yaw = Math.max(-lim, Math.min(lim, this.yaw - a.orbitX * 0.005));
@@ -444,6 +512,7 @@ export class GameView {
     this.sun.intensity = 0.8 + light * 2.5;
 
     if (w.terrainRev !== this.terrainRev) this.buildTerrain();
+    this.drawRoutes();
     for (const s of w.squirrels) this.drawSquirrel(s);
     for (const t of w.traps) this.drawTrap(t);
     this.drawStones();
@@ -683,6 +752,13 @@ export class GameView {
     return parts.length ? parts.join(' · ') : lang === 'no' ? 'ingenting ennå' : 'nothing yet';
   }
 
+  /** How many places the flock remembers as deadly (the red bits on the route lines). */
+  private dangerText(lang: 'no' | 'en'): string {
+    const n = this.world.danger.filter((d) => d > 0).length;
+    if (n === 0) return lang === 'no' ? 'ingenting ennå' : 'nothing yet';
+    return lang === 'no' ? `${n} ${n === 1 ? 'sted' : 'steder'} (rødt)` : `${n} ${n === 1 ? 'place' : 'places'} (red)`;
+  }
+
   private aimText(lang: 'no' | 'en'): string {
     const names = lang === 'no' ? ['fremre lag', 'midtre lag', 'bakre lag'] : ['front layer', 'middle layer', 'back layer'];
     const at = this.hoverCell ? names[this.hoverCell.cz] : '–';
@@ -703,10 +779,11 @@ export class GameView {
         `Traps left: ${w.budget}   Digs left: ${w.digsLeft}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
       L(`Sikter på: ${this.aimText('no')}   (Q/E bytter)`, `Aiming at: ${this.aimText('en')}   (Q/E to change)`),
       L(`Flokken vet: ${this.memoryText('no')}`, `The scurry knows: ${this.memoryText('en')}`),
+      L(`Flokken unngår: ${this.dangerText('no')}`, `The scurry avoids: ${this.dangerText('en')}`),
       L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
-      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–5: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · mellomrom: slipp dem løs · R: på nytt · F2: justering',
-        'Left click: use · right click: rock · wheel/1–5: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · space: release them · R: restart · F2: tuning'),
+      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–5: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · mellomrom: slipp dem løs · R: på nytt · F2: justering',
+        'Left click: use · right click: rock · wheel/1–5: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · space: release them · R: restart · F2: tuning'),
       `${L('steg', 'step')} ${w.step} · ${stateHash(w).slice(0, 8)}`,
     ];
     this.hud.textContent = lines.join('\n');

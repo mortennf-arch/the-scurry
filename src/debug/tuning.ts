@@ -15,6 +15,8 @@ const SLIDERS: Slider[] = [
   { id: 'squirrelSize', no: 'Ekornstørrelse (%)', en: 'Squirrel size (%)', min: 50, max: 250, step: 5, def: 130 },
   { id: 'markSize', no: 'Læringsmerke (%)', en: 'Learning mark (%)', min: 0, max: 250, step: 5, def: 150 },
   { id: 'gore', no: 'Søl', en: 'Gore', min: 0, max: 3, step: 0.25, def: 1 },
+  { id: 'routeAlpha', no: 'Rutelinjer: synlighet (%)', en: 'Route lines: opacity (%)', min: 0, max: 100, step: 5, def: 55 },
+  { id: 'routeWidth', no: 'Rutelinjer: bredde (cm)', en: 'Route lines: width (cm)', min: 1, max: 20, step: 1, def: 6 },
   { id: 'dirtBrown', no: 'Dirt: hvor brun (%, R for å se)', en: 'Dirt: how brown (%, R to see)', min: 0, max: 100, step: 5, def: 70 },
   { id: 'layerGap', no: 'Avstand mellom lag (R for å se)', en: 'Gap between layers (R to see)', min: 4, max: 40, step: 1, def: 15 },
   { id: 'layerFill', no: 'Lagenes tykkelse, resten er grøft (%)', en: 'Layer thickness, the rest is trench (%)', min: 30, max: 100, step: 5, def: 60 },

@@ -54,6 +54,7 @@ Mus (B-004). Tastatur og spillkontroller er støttet i koden og kan få en mark�
 | Plasser felle / slipp stein / grav (Dig) | – | – | venstreklikk |
 | Sikt på et annet lag (lås) | Q / E | – | – |
 | Drei kameraet / tilbake | Z, X / C | – | dra med midtknappen |
+| Vis/skjul rutelinjer | V | – | – |
 | Slipp stein | – | – | høyreklikk |
 | Slipp flokken løs | mellomrom | – | – |
 | Ny runde | R | – | – |
