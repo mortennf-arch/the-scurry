@@ -21,7 +21,7 @@ export const LAYOUT_A: KeyLayout = {
   id: 'kbA', label: L('Tastatur A (WASD + mellomrom)', 'Keyboard A (WASD + space)'),
   left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], a: ['Space'], b: ['ShiftLeft'],
   pause: ['Escape', 'KeyP'], debug: ['F2'], back: ['Escape'],
-  tools: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'], restart: ['KeyR'],
+  tools: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'], restart: ['KeyR'],
   layerFront: ['KeyQ'], layerBack: ['KeyE'],
   turnLeft: ['KeyZ'], turnRight: ['KeyX'], turnReset: ['KeyC'], routes: ['KeyV'],
 };

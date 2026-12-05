@@ -1,6 +1,6 @@
 # Architecture
 
-Version 0.3 – 05.12.2026. Living document in English; update it when the structure changes.
+Version 0.4 – 05.12.2026. Living document in English; update it when the structure changes.
 
 ## Stack
 - **three.js (0.170) + TypeScript**, bundled with Vite into one self-contained `dist/index.html` (single-file build).
@@ -45,6 +45,13 @@ Version 0.3 – 05.12.2026. Living document in English; update it when the struc
 - Danger: a witness of a death records the place in `Squirrel.seen`; on escape those places are added to `World.danger`.
 - `routes.ts` and `world.ts` import each other, so `routes.ts` reads `RULES` only inside functions.
 - The view draws the stretches as thin instanced ribbons (`drawRoutes`), red and wider near remembered deaths; V toggles them.
+
+## Traps, gear and tags (B-012)
+- `src/data/traps.ts`: one line per trap (index = `Trap.kind`): `trigger` (touch, step, column), `effect` (kill, killCell, fling, blow), `tags`, `reload`, `know` (index into `Squirrel.knows`, -1 = never learned), `reach` and the placing `cmd`. `trapsAct` and `columnTraps` in `world.ts` read only these fields.
+- `src/data/gear.ts`: the flock's gear: the tag of death it `answers`, how many reported deaths it needs (`after`), `every` n-th squirrel carries it, its `tags`, and the move it gives (`glide` speed, `steer`). The best earned line wins.
+- `src/data/tags.ts`: `REACTIONS`, what happens when a trap's tag meets a squirrel's gear tag (`tear` the gear, take it `far`). A new trap or gear that reuses tags gets these for free.
+- Reporting: a witness stores victim ids in `Squirrel.saw`; on escape they join `World.reported`. `reportedCount(w, tag)` counts reported deaths whose cause has that tag (`causeTags`). Causes: trap kinds are their index; `Cause.Fall/Stone/Void` are 100+.
+- Moving between layers through the air: `Squirrel.driftTo` (fan gust or silk steering), one layer at a time when there is room (`drift`); the view slides over `RULES.driftShow` steps. `blown` stops one gust catching it twice; `fanRest` stops two fans playing ping-pong.
 
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it (with Dig, the box itself), a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).
