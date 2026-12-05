@@ -1,4 +1,5 @@
-import { Cell, RULES, cellAt, cellSolid, standable, type Squirrel, type World } from './world';
+import { Cell, KNOW_FALL, RULES, cellAt, cellSolid, standable, type Squirrel, type World } from './world';
+import { GEAR } from '../data/gear';
 
 // The route map (B-011): the level boiled down to the places where the scurry has a choice, and
 // the stretches between them. Squirrels still walk by the rules in world.ts; the map only decides
@@ -173,7 +174,8 @@ function priceAt(w: World, map: RouteMap, z: number, c: number, g: 0 | 1, seen: 
  */
 export function chooseLayer(w: World, s: Squirrel, c: number, options: number[], rnd: () => number): number {
   const map = routeMap(w);
-  const g: 0 | 1 = s.knows[3] > 0 || s.digger ? 1 : 0;
+  // Group 1 gets down deadly drops: it climbs down, digs down, or glides (B-012).
+  const g: 0 | 1 = s.knows[KNOW_FALL] > 0 || s.digger || (s.gear >= 0 && GEAR[s.gear].glide > 0) ? 1 : 0;
   let best = options[0], bestPrice = Infinity;
   for (const z of options) {
     const price = (z === s.z ? 0 : RULES.crossSteps) + priceOn(w, map, z, c, g, s.seen) + rnd() * RULES.willSpread;

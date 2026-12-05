@@ -43,4 +43,6 @@ export const TRAPS: TrapDef[] = [
   { id: 'spikes', name: ['Spikergrop', 'Spike pit'], cmd: 1, trigger: 'touch', effect: 'kill', tags: ['sharp'], reload: 0, know: 0, reach: 0 },
   { id: 'snap', name: ['Slagfelle', 'Snap trap'], cmd: 2, trigger: 'step', effect: 'killCell', tags: ['crush'], reload: 2 * 60, know: 1, reach: 0 },
   { id: 'seesaw', name: ['Vippe', 'Seesaw'], cmd: 3, trigger: 'step', effect: 'fling', tags: ['launch'], reload: 0, know: 2, reach: 0 },
+  // B-012: works across layers. Never kills by itself, so there is nothing to learn about it.
+  { id: 'fan', name: ['Vifte', 'Fan'], cmd: 7, trigger: 'column', effect: 'blow', tags: ['wind'], reload: 0, know: -1, reach: 8 },
 ];

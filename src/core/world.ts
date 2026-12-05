@@ -1,6 +1,8 @@
 import { LEVEL1 } from '../data/level1';
 import { MATERIALS } from '../data/materials';
 import { TRAPS } from '../data/traps';
+import { GEAR } from '../data/gear';
+import { reactions, type Tag } from '../data/tags';
 import { SIM_DT } from '../config';
 import { nextRandom } from './rng';
 import { chooseLayer } from './routes';
@@ -54,23 +56,43 @@ export const RULES = {
   dangerCost: 900,       // a remembered death on a stretch makes it this many steps dearer (B-011)
   willSpread: 240,       // each squirrel adds up to this many steps of its own will to each choice
   seenMax: 8,            // places one squirrel can remember having seen a death
+  sawMax: 16,            // deaths one squirrel can report home (B-012: the flock counts them to make gear)
+  fanLift: 540,          // upward speed a fan gives (B-012): rises 3 cells, room to reach the next layer back
+  fanRest: 120,          // steps after a gust before a fan catches the same squirrel walking again (no ping-pong between two fans)
+  fanLiftFar: 130,       // percent of fanLift for squirrels the wind takes far (light ones): high enough for two layers
+  driftShow: 12,         // steps the view takes to show a squirrel drifting to another layer
 } as const;
 
 /** How many layers deep every level is. */
 export const LAYERS = 3;
 
-export const TrapKind = { Spikes: 0, Snap: 1, Seesaw: 2 } as const;
+/** Index into TRAPS (src/data/traps.ts). */
+export const TrapKind = { Spikes: 0, Snap: 1, Seesaw: 2, Fan: 3 } as const;
 export type TrapKind = (typeof TrapKind)[keyof typeof TrapKind];
 
-/** How a squirrel died. Trap kinds 0..2, then the rest. */
-export const Cause = { Spikes: 0, Snap: 1, Seesaw: 2, Fall: 3, Stone: 4, Void: 5 } as const;
+/** How a squirrel died: a trap's kind (index into TRAPS), or one of these. */
+export const Cause = { Spikes: 0, Snap: 1, Seesaw: 2, Fall: 100, Stone: 101, Void: 102 } as const;
 export type Cause = (typeof Cause)[keyof typeof Cause];
 
 /**
  * What a squirrel (and the flock) can know, one entry each in Squirrel.knows and World.memory: the
- * three trap kinds, then falls (B-010). The index equals the Cause of the death that teaches it.
+ * three deadly trap kinds (TrapDef.know), then falls (B-010).
  */
 export const KNOW_KINDS = 4;
+export const KNOW_FALL = 3;
+
+/** The knowledge a death of this cause teaches its witnesses (index into knows), or -1. */
+export function knowOf(cause: number): number {
+  if (cause === Cause.Fall) return KNOW_FALL;
+  return cause >= 0 && cause < TRAPS.length ? TRAPS[cause].know : -1;
+}
+
+/** The tags of a cause of death, for the flock's count of what its escapees saw (B-012). */
+export function causeTags(cause: number): readonly Tag[] {
+  if (cause === Cause.Fall || cause === Cause.Void) return ['fall'];
+  if (cause === Cause.Stone) return ['crush'];
+  return cause >= 0 && cause < TRAPS.length ? TRAPS[cause].tags : [];
+}
 
 export type SquirrelState = 'walk' | 'climb' | 'descend' | 'dig' | 'air' | 'cross' | 'dead' | 'safe';
 
@@ -107,6 +129,22 @@ export interface Squirrel {
   digT: number;
   /** Cells (z * cols + column) where it saw a death; the flock learns them if it gets home (B-011). */
   seen: number[];
+  /** Ids of the squirrels it saw die; reported home if it escapes, and the flock makes gear from them (B-012). */
+  saw: number[];
+  /** Gear it carries (index into GEAR, src/data/gear.ts), -1 = none. */
+  gear: number;
+  /** Step its gear was torn off (-1 = never); the view throws the bits. */
+  gearLost: number;
+  /** Its parachute is open: it falls slowly and the fall does not count. */
+  glide: boolean;
+  /**
+   * Layer it is drifting to through the air (blown by a fan, or steering a parachute), -1 = none.
+   * It moves one layer at a time, as soon as there is room there. driftFrom/driftStep: the last
+   * such move, for the view.
+   */
+  driftTo: number; driftFrom: number; driftStep: number;
+  /** A fan has blown it and it has not landed since; the same gust does not catch it twice. */
+  blown: boolean;
 }
 
 export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number }
@@ -143,6 +181,8 @@ export interface World {
   stoneReady: number;         // step at which the next stone may drop
   /** The flock's memory: the deepest knowledge of each kind that has escaped (see Squirrel.knows). */
   memory: number[];
+  /** Ids of the dead whose death an escapee has reported home (B-012); the flock makes gear from these. */
+  reported: number[];
   kills: number; combos: number; escaped: number;
 }
 
@@ -167,7 +207,7 @@ export function createWorld(seed: number, _players: number): World {
   return {
     step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
-    memory: new Array(KNOW_KINDS).fill(0), kills: 0, combos: 0, escaped: 0,
+    memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
   };
 }
 
@@ -260,22 +300,24 @@ function kill(w: World, s: Squirrel, cause: number): void {
  * sends Diggers. Rocks still teach nothing; the rock is the one tool that always works.
  */
 function witness(w: World, victim: Squirrel): void {
-  if (victim.cause > Cause.Fall) return;
-  const kind = victim.cause;
+  const kind = knowOf(victim.cause);
+  if (kind < 0) return;
   const level = Math.min(RULES.maxLevel, victim.knows[kind] + 1);
   const r = RULES.witnessRange;
   // A fall is seen where it started (at the edge), not at the bottom of the hole.
-  const vy = kind === Cause.Fall ? victim.peakY : victim.y;
+  const vy = kind === KNOW_FALL ? victim.peakY : victim.y;
   // Everyone near remembers the place (B-011), whatever they already knew about the trap.
   const place = victim.z * w.cols + Math.floor(victim.x / C);
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.seen.includes(place)) continue;
     const dx = o.x - victim.x, dy = o.y - vy, dz = (o.z - victim.z) * RULES.layerReach;
-    if (dx * dx + dy * dy + dz * dz <= r * r && o.seen.length < RULES.seenMax) o.seen.push(place);
+    if (dx * dx + dy * dy + dz * dz > r * r) continue;
+    if (o.seen.length < RULES.seenMax) o.seen.push(place);
+    if (o.saw.length < RULES.sawMax) o.saw.push(victim.id);
   }
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.knows[kind] >= level) continue;
-    if (kind === Cause.Fall && o.state === 'air') continue; // already falling: too late to learn that one
+    if (kind === KNOW_FALL && o.state === 'air') continue; // already falling: too late to learn that one
     const dx = o.x - victim.x, dy = o.y - vy, dz = (o.z - victim.z) * RULES.layerReach;
     if (dx * dx + dy * dy + dz * dz <= r * r) { o.knows[kind] = level; o.learnStep = w.step; }
   }
@@ -342,19 +384,47 @@ function spawnSquirrels(w: World): void {
   const wave = Math.floor(w.spawned / RULES.perWave);
   const inWave = w.spawned % RULES.perWave;
   if (w.runStep !== wave * RULES.waveEvery + inWave * RULES.spawnEvery) return;
-  const digger = w.memory[Cause.Fall] >= RULES.diggerAt && w.spawned % RULES.diggerEvery === 0;
+  const digger = w.memory[KNOW_FALL] >= RULES.diggerAt && w.spawned % RULES.diggerEvery === 0;
+  // The best gear the flock has made so far, carried by every g.every-th squirrel (not Diggers).
+  let gear = -1;
+  GEAR.forEach((g, i) => { if (reportedCount(w, g.answers) >= g.after) gear = i; });
+  if (digger || (gear >= 0 && w.spawned % GEAR[gear].every !== 1)) gear = -1;
   w.squirrels.push({
     id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
     crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
+    saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false,
   });
   w.spawned++;
+}
+
+/** Deaths reported home whose cause has this tag (B-012). */
+export function reportedCount(w: World, tag: Tag): number {
+  let n = 0;
+  for (const id of w.reported) {
+    const v = w.squirrels.find((o) => o.id === id);
+    if (v && causeTags(v.cause).includes(tag)) n++;
+  }
+  return n;
+}
+
+/** The tags of what a squirrel carries. */
+function gearTags(s: Squirrel): readonly Tag[] {
+  return s.gear >= 0 ? GEAR[s.gear].tags : [];
+}
+
+/** Can it glide down (an intact parachute)? */
+function glider(s: Squirrel): boolean {
+  return s.gear >= 0 && GEAR[s.gear].glide > 0;
 }
 
 function land(w: World, s: Squirrel): void {
   s.y = Math.floor(s.y / C) * C;
   s.vx = 0; s.vy = 0;
   s.hop = [];
+  s.glide = false;
+  s.driftTo = -1;
+  s.blown = false;
   if (s.y - s.peakY > RULES.deadlyFall) {
     // A deadly fall right after a seesaw throw is the seesaw's kill, not a combo.
     const thrown = s.touchKind >= 0 && TRAPS[s.touchKind].effect === 'fling' && w.step - s.touchStep <= RULES.comboWindow;
@@ -401,12 +471,13 @@ function moveSquirrel(w: World, s: Squirrel): void {
     if (tryHop(w, s)) return;
     const ahead = s.x + s.dir * (hw + 1);
     if (Math.floor(ahead / C) < 0 || Math.floor(ahead / C) >= w.cols) { s.dir = s.dir === 1 ? -1 : 1; return; }
-    if (atDeadlyEdge(w, s, ahead)) {
+    // A squirrel with a parachute just jumps (B-012); it will glide down.
+    if (!glider(s) && atDeadlyEdge(w, s, ahead)) {
       const cx = Math.floor(s.x / C), cy = Math.floor(s.y / C);
       if (s.digger && diggable(w, cx, cy, s.z)) { s.state = 'dig'; s.digT = 0; return; }
       // A Digger at work here: wait for the stairs rather than climb down the wall it is digging away.
       if (w.squirrels.some((o) => o.state === 'dig' && o.z === s.z && Math.abs(Math.floor(o.x / C) - cx) <= 1)) return;
-      if (s.knows[Cause.Fall] > 0) {
+      if (s.knows[KNOW_FALL] > 0) {
         // Over the edge, hugging the wall it came from.
         s.x = (s.dir === 1 ? (cx + 1) * C : cx * C) + s.dir * (hw + 1);
         s.state = 'descend';
@@ -443,13 +514,86 @@ function moveSquirrel(w: World, s: Squirrel): void {
     }
   } else if (s.state === 'air') {
     s.vy += RULES.gravity * SIM_DT;
+    // The parachute opens once it has dropped a cell (not on small steps, not mid-hop): slow fall,
+    // and a silk one picks the layer it likes best below.
+    if (glider(s) && s.hop.length === 0 && s.vy > GEAR[s.gear].glide && (s.glide || s.y - s.peakY > C)) {
+      if (!s.glide) { s.glide = true; if (GEAR[s.gear].steer) s.driftTo = steerLayer(w, s); }
+      s.vy = GEAR[s.gear].glide;
+    }
+    drift(w, s);
     const nx = s.x + s.vx * SIM_DT;
     if (solidAt(w, nx + Math.sign(s.vx) * hw, s.y - 1, s.z)) s.vx = 0; else s.x = nx;
     if (s.vy < 0 && solidAt(w, s.x, s.y - RULES.height + s.vy * SIM_DT, s.z)) s.vy = 0; // bump the head
     s.y += s.vy * SIM_DT;
-    s.peakY = Math.min(s.peakY, s.y);
+    s.peakY = s.glide ? s.y : Math.min(s.peakY, s.y);
     if (s.vy > 0 && solidAt(w, s.x, s.y, s.z)) land(w, s);
     else if (s.y > w.rows * C + 200) kill(w, s, Cause.Void);
+  }
+}
+
+/** In the air, it moves one layer towards driftTo as soon as there is room for it there. */
+function drift(w: World, s: Squirrel): void {
+  if (s.driftTo < 0 || s.driftTo === s.z) return;
+  const nz = s.z + (s.driftTo > s.z ? 1 : -1);
+  if (solidAt(w, s.x, s.y - 1, nz) || solidAt(w, s.x, s.y - RULES.height, nz)) return;
+  s.driftFrom = s.z;
+  s.z = nz;
+  s.driftStep = w.step;
+}
+
+/**
+ * A silk parachute steers: the layer (its own or a neighbour) with the least remembered danger
+ * and no deadly trap where it would land, plus a little will of its own. Landing in nothing
+ * (the void) is out.
+ */
+function steerLayer(w: World, s: Squirrel): number {
+  const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
+  let best = s.z, bestPrice = Infinity;
+  for (let z = Math.max(0, s.z - 1); z <= Math.min(w.layers - 1, s.z + 1); z++) {
+    let r = Math.max(0, cy);
+    while (r < w.rows && !cellSolid(w, cx, r + 1, z)) r++;
+    if (r >= w.rows - 1) continue;
+    let price = (z === s.z ? 0 : RULES.crossSteps) + nextRandom(w) * RULES.willSpread;
+    for (let c = cx - 1; c <= cx + 3; c++) {
+      const key = z * w.cols + c;
+      if (c >= 0 && c < w.cols) price += ((w.danger[key] ?? 0) + (s.seen.includes(key) ? 1 : 0)) * RULES.dangerCost;
+    }
+    const t = trapAt(w, cx, r, z);
+    if (t && TRAPS[t.kind].effect.startsWith('kill')) price += RULES.dangerCost;
+    if (price < bestPrice) { bestPrice = price; best = z; }
+  }
+  return best;
+}
+
+/**
+ * Column traps (a Fan) catch a squirrel that walks into their cell, or one in the air anywhere in
+ * the column above them (up to `reach` cells), in their layer. They lift it and blow it to another
+ * layer: a walker keeps walking forward through the air, one in the air goes straight up. What the
+ * wind does besides follows from the tags (src/data/tags.ts): it tears paper and takes light things
+ * twice as far. One gust per flight: it is not caught again until it has landed.
+ */
+function columnTraps(w: World, s: Squirrel): void {
+  if (s.state !== 'walk' && (s.state !== 'air' || s.blown)) return;
+  if (s.state === 'walk' && s.touchKind >= 0 && TRAPS[s.touchKind].trigger === 'column' && w.step - s.touchStep < RULES.fanRest) return;
+  const cx = Math.floor(s.x / C), row = Math.floor((s.y - 1) / C);
+  for (const t of w.traps) {
+    const d = TRAPS[t.kind];
+    if (d.trigger !== 'column' || t.cx !== cx || t.cz !== s.z || row > t.cy) continue;
+    if (s.state === 'walk' ? row !== t.cy : row < t.cy - d.reach) continue;
+    if (reactions(d.tags, gearTags(s)).includes('tear')) { s.gear = -1; s.gearLost = w.step; s.glide = false; }
+    const far = reactions(d.tags, gearTags(s)).includes('far');
+    // Blow towards the back; the back layer blows forward, since there is nothing behind it.
+    const dz = t.cz < w.layers - 1 ? 1 : -1;
+    s.driftTo = Math.max(0, Math.min(w.layers - 1, t.cz + dz * (far ? 2 : 1)));
+    s.vx = s.state === 'walk' ? s.dir * RULES.walkSpeed : 0;
+    s.state = 'air';
+    s.blown = true;
+    s.vy = -RULES.fanLift * (far ? RULES.fanLiftFar / 100 : 1);
+    s.peakY = Math.min(s.peakY, s.y); // a lift does not undo a fall already begun
+    s.touchKind = t.kind;
+    s.touchStep = w.step;
+    t.firedStep = w.step;
+    return;
   }
 }
 
@@ -520,12 +664,14 @@ export function stepWorld(world: World, inputs: number[]): void {
       if (s.state === 'dead' || s.state === 'safe') continue;
       moveSquirrel(w, s);
       trapsAct(w, s);
+      columnTraps(w, s);
       const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
       if ((s.state === 'walk' || s.state === 'climb') && w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === s.z)) {
         s.state = 'safe';
         w.escaped++;
         for (let k = 0; k < w.memory.length; k++) w.memory[k] = Math.max(w.memory[k], s.knows[k]); // the whole flock now knows
         for (const key of s.seen) w.danger[key]++; // ...and where it is dangerous
+        for (const id of s.saw) if (!w.reported.includes(id)) w.reported.push(id); // ...and who died, so it can make gear
       }
     }
     moveStones(w);
