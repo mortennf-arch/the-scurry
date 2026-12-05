@@ -69,6 +69,7 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Hvorfor:** Morten sa ja 05.12 00:56, med røde strekninger synlige (pilar 3). Testen skal svare på om spilleren skjønner hvorfor flokken går dit den går. Veikartet er grunnmuren for evner og utstyr (B-012), og det gjør fellene til et valg om hvor flokken skal lokkes, ikke bare hvor fellene står. Med 15 s mellom bølgene kom rømlingene hjem for sent til at noen bølge fikk nytte av dem.
 **Valgt bort:** Skjult fare (spilleren må gjette): Morten valgte synlig. Speidere, rykter som kan være feil, og flokk-personligheter (bygger oppå dette senere). Å vise hvem som velger hva (GDD: trusselen synes, valget ikke).
 **Konsekvens:** TAPE_RULES 7, nye forventede hasher, ny repris `route-memory.json`. Kartet lagres ikke i verdenstilstanden; det regnes ut fra rutene. Nye F2-glidere: rutelinjenes synlighet og bredde. Ny tast V.
+**Testet (Morten 05.12):** «Ser ut til å fungere greit.» Beholdt.
 
 <!-- Mal for nye beslutninger:
 

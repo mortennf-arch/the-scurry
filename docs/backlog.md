@@ -4,9 +4,8 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 
 ## Neste (forslag i prioritert rekkefølge)
 Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
-1. [ ] Morten tester B-011 (veikart, veivalg, røde strekninger): behold eller forkast.
-2. [ ] B-012: evner og merkelapper. Hopp, bro og fallskjerm mellom lag; første feller fra Mekanisk og Veiarbeid som data; én felle på tvers av lag.
-3. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
+1. [ ] B-012: evner og merkelapper. Hopp, bro og fallskjerm mellom lag; første feller fra Mekanisk og Veiarbeid som data; én felle på tvers av lag.
+2. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
 ## Senere
 - Speidere, rykter som kan være feil, flokk-personligheter på veikartet (valgt bort i B-011).
@@ -21,7 +20,7 @@ Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, st�
 ## Parkert (Morten har sagt «ikke nå»)
 
 ## Ferdig
-- [~] Veikart og veivalg, flokken husker farlige steder (B-011, til test).
+- [x] Veikart og veivalg, flokken husker farlige steder (B-011, Morten: «behold» 05.12).
 - [x] Materialer og graving, fall som læres, the Digger (B-010, Morten: «behold» 05.12).
 - [x] F2-valgene lagres til fil (B-009).
 - [x] Lagene svinger i en S (B-008).
