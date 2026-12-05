@@ -83,6 +83,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** At Fan-ruta teller halvt så farlig som dødsstedet (kan prøves hvis flokken nå blir for forsiktig). At flokken lærer å hoppe over vifter (vifta dreper aldri selv).
 **Konsekvens:** TAPE_RULES 9, nye forventede hasher. Bro og the Inventor flyttes til B-014.
 
+## B-014 · Sandbox for testing (05.12.2026)
+**Valg:** `#sandbox` i adressen (http://localhost:5174/#sandbox) starter en egen testmodus: bølgene kommer hvert 30. sekund uten slutt, og feller og graving har ingen grense (HUD viser ∞). Rock beholder ventetiden. «SANDBOX» står ved versjonen nede til venstre. Vanlig spill er uendret, og en repris husker om den ble spilt i sandkassa.
+**Hvorfor:** Morten ville teste over lengre tid og med frie hender (05.12 14:01), for eksempel se flokken gå utenom viftene, få Silk parachute og hvordan de røde rutene vokser. En egen modus lar oss teste det uten å røre balansen i den ekte runden.
+**Valgt bort:** Å endre antall bølger og feller i vanlig spill. Ubegrenset Rock (da blir Rock svaret på alt).
+**Konsekvens:** Ingen ny TAPE_RULES: sandkassa er et felt som bare finnes når den er på, så alle gamle hasher er like. Ny syntetisk repris `synthetic-sandbox` i determinismesjekken. Bro og the Inventor flyttes til B-015.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)

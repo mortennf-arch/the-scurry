@@ -54,6 +54,9 @@ Version 0.4 – 05.12.2026. Living document in English; update it when the struc
 - Combos teach the start too (B-013): `Squirrel.touchPlace` is the cell of the trap that last moved it; a witness of a combo death adds it to `seen`, so the route past a Fan turns red, not only the place of death.
 - Moving between layers through the air: `Squirrel.driftTo` (fan gust or silk steering), one layer at a time when there is room (`drift`); the view slides over `RULES.driftShow` steps. `blown` stops one gust catching it twice; `fanRest` stops two fans playing ping-pong.
 
+## Sandbox (B-014)
+`#sandbox` in the address makes the view call `createWorld(seed, players, true)`: `World.sandbox` is set (only when on, so normal worlds hash as before), `roundTotal` is Infinity and the trap and dig budgets are not spent. The tape records `sandbox: true`. The HUD hashes the world only every 30 steps and caches the gear count, since a long sandbox world grows.
+
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it (with Dig, the box itself), a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).
 

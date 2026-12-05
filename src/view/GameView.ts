@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SIM_DT } from '../config';
-import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, reportedCount, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
+import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, reportedCount, roundTotal, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
 import { TRAPS } from '../data/traps';
 import { GEAR } from '../data/gear';
 import { TapeRecorder } from '../core/tape';
@@ -19,6 +19,8 @@ import { BUILD } from '../version';
 // The view never writes to the world; effects (blood, debris) use their own Math.random.
 
 const MAX_STEPS_PER_FRAME = 5;
+/** #sandbox in the address: endless waves, no limit on traps or digging, for testing (B-014). */
+const SANDBOX = /\bsandbox\b/.test(location.hash);
 const UNIT = 1 / 100; // sim units -> metres
 const C = RULES.cell;
 /** Row of the level that sits at height 0 on screen. Fixed, so deeper ground (B-010) goes below
@@ -141,11 +143,13 @@ export class GameView {
     version.className = 'hud';
     Object.assign(version.style, { left: '12px', bottom: '10px', fontSize: '16px', color: '#7a8496' });
     // The version, always on screen, so the tester can see that the newest build is running.
-    version.textContent = `${L('Versjon', 'Version')} ${BUILD}`;
+    version.textContent = `${L('Versjon', 'Version')} ${BUILD}${SANDBOX ? ' · SANDBOX' : ''}`;
     host.append(this.hud, this.banner, version);
 
     window.addEventListener('keydown', (e) => { if (e.code === 'F8') { e.preventDefault(); this.saveTape(); } });
     window.addEventListener('resize', () => this.resize());
+    // Typing #sandbox (or #no) into the address does not reload the page by itself.
+    window.addEventListener('hashchange', () => location.reload());
     this.restart();
     this.resize();
     // For checks in the dev server only: lets a test script read what the view aims at.
@@ -157,8 +161,8 @@ export class GameView {
 
   private restart(): void {
     const seed = 12345;
-    this.world = createWorld(seed, 1);
-    this.recorder = new TapeRecorder(seed, 1);
+    this.world = createWorld(seed, 1, SANDBOX);
+    this.recorder = new TapeRecorder(seed, 1, SANDBOX);
     this.acc = 0;
     this.pending = [];
     this.scene.remove(this.dyn);
@@ -839,6 +843,16 @@ export class GameView {
    * its escapees reported home, so the player sees the answer coming and can choose not to feed it.
    */
   private gearText(lang: 'no' | 'en'): string {
+    // Counting reported deaths walks the whole flock; only redo it when something changed.
+    const key = `${this.world.reported.length}:${this.world.squirrels.length}:${this.world.step < this.gearStep}`;
+    this.gearStep = this.world.step;
+    if (key !== this.gearKey[lang]) { this.gearKey[lang] = key; this.gearShown[lang] = this.gearTextNow(lang); }
+    return this.gearShown[lang];
+  }
+  private gearKey: Record<string, string> = {};
+  private gearShown: Record<string, string> = {};
+  private gearStep = 0;
+  private gearTextNow(lang: 'no' | 'en'): string {
     const no = lang === 'no';
     let have = -1;
     GEAR.forEach((g, i) => { if (reportedCount(this.world, g.answers) >= g.after) have = i; });
@@ -863,9 +877,17 @@ export class GameView {
     return this.aim < 0 ? `auto · ${at}` : `${names[this.aim]} (${lang === 'no' ? 'låst' : 'locked'})`;
   }
 
+  /** The world's hash for the HUD, only every half second: a long sandbox world is big to hash. */
+  private hashText(): string {
+    if (this.world.step - this.hashStep >= 30 || this.world.step < this.hashStep) { this.hashStep = this.world.step; this.hashShown = stateHash(this.world).slice(0, 8); }
+    return this.hashShown;
+  }
+  private hashStep = -1e9;
+  private hashShown = '';
+
   private drawHud(): void {
     const w = this.world;
-    const total = RULES.waves * RULES.perWave;
+    const total = roundTotal(w) === Infinity ? '∞' : roundTotal(w);
     const tools = TOOLS.map((t) => {
       const name = L(...TOOL_NAMES[t]);
       return t === this.tool ? `[${t} ${name}]` : ` ${t} ${name} `;
@@ -873,8 +895,8 @@ export class GameView {
     const stoneLeft = Math.max(0, w.stoneReady - w.step);
     const lines = [
       tools,
-      L(`Feller igjen: ${w.budget}   Graving igjen: ${w.digsLeft}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
-        `Traps left: ${w.budget}   Digs left: ${w.digsLeft}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
+      L(`Feller igjen: ${w.sandbox ? '∞' : w.budget}   Graving igjen: ${w.sandbox ? '∞' : w.digsLeft}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
+        `Traps left: ${w.sandbox ? '∞' : w.budget}   Digs left: ${w.sandbox ? '∞' : w.digsLeft}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
       L(`Sikter på: ${this.aimText('no')}   (Q/E bytter)`, `Aiming at: ${this.aimText('en')}   (Q/E to change)`),
       L(`Flokken vet: ${this.memoryText('no')}`, `The scurry knows: ${this.memoryText('en')}`),
       L(`Flokken unngår: ${this.dangerText('no')}`, `The scurry avoids: ${this.dangerText('en')}`),
@@ -883,7 +905,7 @@ export class GameView {
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
       L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · mellomrom: slipp dem løs · R: på nytt · F2: justering',
         'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · space: release them · R: restart · F2: tuning'),
-      `${L('steg', 'step')} ${w.step} · ${stateHash(w).slice(0, 8)}`,
+      `${L('steg', 'step')} ${w.step} · ${this.hashText()}`,
     ];
     this.hud.textContent = lines.join('\n');
     if (w.phase === 'prep') {
@@ -895,7 +917,7 @@ export class GameView {
         : L(`${w.escaped} slapp unna · ${score(w)} poeng · R for ny runde`, `${w.escaped} escaped · ${score(w)} points · R to play again`);
     } else {
       const wave = Math.floor(w.runStep / RULES.waveEvery);
-      this.banner.textContent = wave < RULES.waves && w.runStep % RULES.waveEvery < 90 ? L(`Bølge ${wave + 1}`, `Wave ${wave + 1}`) : '';
+      this.banner.textContent = wave < (w.sandbox ? Infinity : RULES.waves) && w.runStep % RULES.waveEvery < 90 ? L(`Bølge ${wave + 1}`, `Wave ${wave + 1}`) : '';
     }
   }
 }

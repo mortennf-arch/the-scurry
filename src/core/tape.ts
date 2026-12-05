@@ -15,14 +15,17 @@ export interface Tape {
   rules: number;
   seed: number;
   players: number;
+  /** Played in the sandbox (B-014); missing = a normal round. */
+  sandbox?: boolean;
   /** inputs[step][player] */
   inputs: number[][];
 }
 
 export class TapeRecorder {
   readonly tape: Tape;
-  constructor(seed: number, players: number) {
+  constructor(seed: number, players: number, sandbox = false) {
     this.tape = { rules: TAPE_RULES, seed, players, inputs: [] };
+    if (sandbox) this.tape.sandbox = true;
   }
   push(inputs: number[]): void { this.tape.inputs.push(inputs.slice()); }
 }
@@ -30,7 +33,7 @@ export class TapeRecorder {
 /** Plays a tape from the start. `onStep` sees the world after every step (for hashes or drawing). */
 export function playTape(tape: Tape, onStep?: (world: World) => void): World {
   if (tape.rules !== TAPE_RULES) throw new Error(`tape rules ${tape.rules}, game rules ${TAPE_RULES}`);
-  const world = createWorld(tape.seed, tape.players);
+  const world = createWorld(tape.seed, tape.players, tape.sandbox === true);
   for (const inputs of tape.inputs) {
     stepWorld(world, inputs);
     onStep?.(world);

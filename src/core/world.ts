@@ -189,6 +189,11 @@ export interface World {
   /** Ids of the dead whose death an escapee has reported home (B-012); the flock makes gear from these. */
   reported: number[];
   kills: number; combos: number; escaped: number;
+  /**
+   * Sandbox for testing (B-014): waves without end, no limit on traps or digging. Only present when
+   * on, so worlds and hashes of normal rounds are unchanged.
+   */
+  sandbox?: true;
 }
 
 const C = RULES.cell;
@@ -198,7 +203,7 @@ export const Cell = { Air: 0, Dirt: 1, Crossing: 2, Bedrock: 3 } as const;
 const SOLID = MATERIALS.map((m) => m.solid);
 const DIGGABLE = MATERIALS.map((m) => m.diggable);
 
-export function createWorld(seed: number, _players: number): World {
+export function createWorld(seed: number, _players: number, sandbox = false): World {
   const layers = LEVEL1.length, rows = LEVEL1[0].length, cols = LEVEL1[0][0].length;
   const cells: number[] = [];
   let spawn = { x: C / 2, y: 0, z: 0 };
@@ -209,11 +214,18 @@ export function createWorld(seed: number, _players: number): World {
     if (ch === 'S') spawn = { x: c * C + C / 2, y: (r + 1) * C, z };
     if (ch === 'G') goals.push({ cx: c, cy: r, cz: z });
   })));
-  return {
+  const w: World = {
     step: 0, rng: seed | 0, phase: 'prep', runStep: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
   };
+  if (sandbox) w.sandbox = true;
+  return w;
+}
+
+/** Squirrels in a whole round: waves × perWave, or no end in the sandbox. */
+export function roundTotal(w: World): number {
+  return w.sandbox ? Infinity : RULES.waves * RULES.perWave;
 }
 
 /** The cell value at (column, row, layer); outside the level is air (above/below) or bedrock (sides). */
@@ -250,7 +262,7 @@ export function diggable(w: World, cx: number, cy: number, cz: number): boolean 
  * (they would hang in the air).
  */
 export function canDig(w: World, cx: number, cy: number, cz: number): boolean {
-  if (w.phase === 'done' || w.digsLeft <= 0 || !diggable(w, cx, cy, cz)) return false;
+  if (w.phase === 'done' || (w.digsLeft <= 0 && !w.sandbox) || !diggable(w, cx, cy, cz)) return false;
   if (w.goals.some((g) => g.cx === cx && g.cy === cy - 1 && g.cz === cz)) return false;
   return !w.traps.some((t) => t.cx === cx && t.cy === cy - 1 && t.cz === cz);
 }
@@ -263,7 +275,7 @@ export function standable(w: World, cx: number, cy: number, cz: number): boolean
 
 /** Can a trap go in this cell? Standable, not on a goal or by the spawn, no trap there, budget left. */
 export function canPlace(w: World, cx: number, cy: number, cz: number): boolean {
-  if (w.phase === 'done' || w.budget <= 0) return false;
+  if (w.phase === 'done' || (w.budget <= 0 && !w.sandbox)) return false;
   if (!standable(w, cx, cy, cz)) return false;
   if (w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === cz)) return false;
   if (cz === w.spawn.z && Math.abs(cx * C + C / 2 - w.spawn.x) < C) return false;
@@ -375,7 +387,7 @@ function applyCommand(w: World, packed: number): void {
   const kind = TRAPS.findIndex((d) => d.cmd === cmd);
   if (kind >= 0 && canPlace(w, cx, cy, cz)) {
     w.traps.push({ id: w.nextId++, kind: kind as TrapKind, cx, cy, cz, reload: 0, firedStep: -1 });
-    w.budget--;
+    if (!w.sandbox) w.budget--;
   }
   if (cmd === Cmd.DropStone && canDropStone(w) && cx < w.cols && cz < w.layers) {
     w.stones.push({ id: w.nextId++, x: cx * C + C / 2, y: -RULES.stoneRadius, z: cz, vy: 0, resting: 0 });
@@ -383,13 +395,12 @@ function applyCommand(w: World, packed: number): void {
   }
   if (cmd === Cmd.Dig && canDig(w, cx, cy, cz)) {
     setCell(w, cx, cy, cz, Cell.Air);
-    w.digsLeft--;
+    if (!w.sandbox) w.digsLeft--;
   }
 }
 
 function spawnSquirrels(w: World): void {
-  const total = RULES.waves * RULES.perWave;
-  if (w.spawned >= total) return;
+  if (w.spawned >= roundTotal(w)) return;
   const wave = Math.floor(w.spawned / RULES.perWave);
   const inWave = w.spawned % RULES.perWave;
   if (w.runStep !== wave * RULES.waveEvery + inWave * RULES.spawnEvery) return;
@@ -687,8 +698,7 @@ export function stepWorld(world: World, inputs: number[]): void {
     }
     moveStones(w);
     w.runStep++;
-    const total = RULES.waves * RULES.perWave;
-    if (w.phase === 'run' && w.spawned >= total && w.squirrels.every((s) => s.state === 'dead' || s.state === 'safe')) w.phase = 'done';
+    if (w.phase === 'run' && w.spawned >= roundTotal(w) && w.squirrels.every((s) => s.state === 'dead' || s.state === 'safe')) w.phase = 'done';
   }
   w.step++;
 }
