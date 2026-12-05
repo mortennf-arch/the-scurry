@@ -5,7 +5,7 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 ## Neste (forslag i prioritert rekkefølge)
 Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
 1. [~] B-012: evner og merkelapper. Feller og utstyr som data, Paper/Silk parachute, Fan på tvers av lag (bygget; B-013 retter at flokken ikke lærte om vifta; venter på test).
-2. [ ] B-016: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
+2. [ ] B-017: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
 3. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
 ## Senere
@@ -21,6 +21,7 @@ Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, st�
 ## Parkert (Morten har sagt «ikke nå»)
 
 ## Ferdig
+- [~] Flokken lærer veiene, fast forward på F (B-016, venter på test).
 - [~] Neste bølge når forrige er ferdig (B-015, venter på test).
 - [~] Sandbox for testing, `#sandbox` (B-014, venter på test).
 - [x] Veikart og veivalg, flokken husker farlige steder (B-011, Morten: «behold» 05.12).

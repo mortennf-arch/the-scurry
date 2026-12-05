@@ -348,7 +348,8 @@ export class GameView {
     const w = this.world;
     this.routes.visible = this.showRoutes;
     const dangerSum = w.danger.reduce((a, b) => a + b, 0);
-    const key = `${w.terrainRev}:${dangerSum}:${tune('routeAlpha')}:${tune('routeWidth')}`;
+    const knownSum = w.known.reduce((a, b) => a + b, 0);
+    const key = `${w.terrainRev}:${dangerSum}:${knownSum}:${tune('routeAlpha')}:${tune('routeWidth')}`;
     if (key === this.routesKey) return;
     this.routesKey = key;
     for (const o of [...this.routes.children]) {
@@ -358,7 +359,7 @@ export class GameView {
       (mesh.material as THREE.Material).dispose();
     }
     const map = routeMap(w);
-    // Legs: [x0, y0, x1, y1, layer0, layer1, danger 0..1]
+    // Legs: [x0, y0, x1, y1, layer0, layer1, danger 0..1, known 0/1]
     const legs: number[][] = [];
     const dangerNear = (z: number, col: number) => {
       let d = 0;
@@ -368,12 +369,12 @@ export class GameView {
     for (const st of map.stretches) {
       for (let i = 1; i < st.points.length; i++) {
         const [x0, y0] = st.points[i - 1], [x1, y1] = st.points[i];
-        legs.push([x0, y0, x1, y1, st.z, st.z, dangerNear(st.z, st.cols[i - 1])]);
+        legs.push([x0, y0, x1, y1, st.z, st.z, dangerNear(st.z, st.cols[i - 1]), w.known[st.z * w.cols + st.cols[i - 1]]]);
       }
     }
     for (const m of map.crosses) {
       const x = m.c * C + C / 2;
-      legs.push([x, m.y0, x, m.y1, m.z0, m.z1, 0]);
+      legs.push([x, m.y0, x, m.y1, m.z0, m.z1, 0, w.known[m.z0 * w.cols + m.c] && w.known[m.z1 * w.cols + m.c] ? 1 : 0]);
     }
     const width = tune('routeWidth') / 100;
     const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: tune('routeAlpha') / 100, depthWrite: false });
@@ -381,18 +382,20 @@ export class GameView {
     mesh.count = legs.length;
     const a = new THREE.Vector3(), b = new THREE.Vector3(), mid = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const look = new THREE.Matrix4(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
-    const pale = new THREE.Color(0xf2ecd2), red = new THREE.Color(0xff2a2a), col = new THREE.Color();
+    // B-016: ways the flock knows are bright; ways nobody has reported home are dim and thin.
+    const pale = new THREE.Color(0xf2ecd2), dim = new THREE.Color(0x6e7380), red = new THREE.Color(0xff2a2a), col = new THREE.Color();
     const lift = 0.035; // just above the ground, so the line reads over the grass tops
-    legs.forEach(([x0, y0, x1, y1, z0, z1, d], i) => {
+    legs.forEach(([x0, y0, x1, y1, z0, z1, d, known], i) => {
       a.set(this.toX(x0), this.toY(y0) + lift, this.toZ(z0, x0));
       b.set(this.toX(x1), this.toY(y1) + lift, this.toZ(z1, x1));
       mid.copy(a).add(b).multiplyScalar(0.5);
       const len = a.distanceTo(b) + width;
       look.lookAt(b, a, Math.abs(b.y - a.y) > 0.9 * a.distanceTo(b) ? new THREE.Vector3(0, 0, 1) : up);
       q.setFromRotationMatrix(look);
-      m4.compose(mid, q, scl.set(width * (1 + d * 1.5), width * 0.5 * (1 + d), len)); // danger is wider, so it reads apart from blood
+      const thin = known || d > 0 ? 1 : 0.6;
+      m4.compose(mid, q, scl.set(width * thin * (1 + d * 1.5), width * 0.5 * (1 + d), len)); // danger is wider, so it reads apart from blood
       mesh.setMatrixAt(i, m4);
-      mesh.setColorAt(i, col.copy(pale).lerp(red, d));
+      mesh.setColorAt(i, col.copy(known ? pale : dim).lerp(red, d));
     });
     mesh.renderOrder = 2;
     this.routes.add(mesh);

@@ -95,6 +95,12 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Valgt bort:** Fast 50 s mellom bølger (trege rømlinger kommer fortsatt for sent). Rykter som når ekorn som allerede er ute (kan komme senere, som en flokk-personlighet).
 **Konsekvens:** TAPE_RULES 10, nye forventede hasher. En runde tar lengre tid når spilleren venter (testet: rundt 3,5 min), men mellomrom gir tempoet til spilleren. Bro og the Inventor flyttes til B-016.
 
+## B-016 · Flokken lærer veiene, og fast forward (05.12.2026)
+**Valg:** Flokken kjenner ikke veiene fra start. Et ekorn som kommer hjem, melder hvilke ruter det gikk gjennom, og da kjenner flokken dem. Ved et kryss regnes en kjent strekning etter hvor lang tid den faktisk tar, mens en ukjent strekning gjettes ut fra lengden alene og litt tregere (140 steg per kolonne mot rundt 100). Husket fare (rødt) og egenvilje kommer oppå som før. Første bølge sprer seg derfor av seg selv, og senere bølger følger veiene rømlingene fant. Rutelinjene er lyse der flokken kjenner veien og mørke og tynne der den er ukjent. **Fast forward:** F slår 4x fart av og på («»» 4x (F)» i HUD-en). Det gjelder bare visningen, reglene er de samme.
+**Hvorfor:** Morten testet B-015: alle valgte samme vei, fordi flokken regnet ut raskeste vei uten å ha gått den. Morten: «De kan jo ikke ta raskeste vei når de ikke egentlig vet hva som kommer.» Da blir også veivalget noe flokken lærer (pilar 1), og spilleren kan lokke: la noen slippe unna på én vei, så følger neste bølge etter. Morten sa ja 05.12 14:13. Fast forward ønsket han for å teste raskere.
+**Valgt bort:** Bare mer egenvilje (Morten valgte det først, men læring var en bedre regel). Å vise hvilken vei hvert ekorn vil velge.
+**Konsekvens:** TAPE_RULES 11, nye forventede hasher. Testet: bølge 1 spredte seg over alle lag, bølge 2 og 3 fulgte stort sett de kjente veiene. Bro og the Inventor flyttes til B-017.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)

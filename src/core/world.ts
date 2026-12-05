@@ -55,6 +55,7 @@ export const RULES = {
   digWork: 75,           // steps a Digger works on one cell before it gives way
   dangerCost: 900,       // a remembered death on a stretch makes it this many steps dearer (B-011)
   willSpread: 240,       // each squirrel adds up to this many steps of its own will to each choice
+  unknownCost: 140,      // B-016: steps per column the flock guesses for a stretch nobody has reported (a known one is about 100)
   seenMax: 8,            // places one squirrel can remember having seen a death
   sawMax: 16,            // deaths one squirrel can report home (B-012: the flock counts them to make gear)
   fanLift: 540,          // upward speed a fan gives (B-012): rises 3 cells, room to reach the next layer back
@@ -129,6 +130,8 @@ export interface Squirrel {
   digT: number;
   /** Cells (z * cols + column) where it saw a death; the flock learns them if it gets home (B-011). */
   seen: number[];
+  /** Cells (z * cols + column) it has walked through; the flock knows them if it gets home (B-016). */
+  trail: number[];
   /** Ids of the squirrels it saw die; reported home if it escapes, and the flock makes gear from them (B-012). */
   saw: number[];
   /** Gear it carries (index into GEAR, src/data/gear.ts), -1 = none. */
@@ -177,6 +180,11 @@ export interface World {
    * squirrels that got home. Makes that stretch dearer on the route map (B-011).
    */
   danger: number[];
+  /**
+   * The ways the flock knows, per (layer, column): 1 once a squirrel that walked there got home
+   * (B-016). A stretch the flock does not know is a gamble: its real length is not known.
+   */
+  known: number[];
   spawn: { x: number; y: number; z: number };
   goals: { cx: number; cy: number; cz: number }[];
   nextId: number;
@@ -217,7 +225,7 @@ export function createWorld(seed: number, _players: number, sandbox = false): Wo
     if (ch === 'G') goals.push({ cx: c, cy: r, cz: z });
   })));
   const w: World = {
-    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, waveStart: 0, waveAt: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), spawn, goals,
+    step: 0, rng: seed | 0, phase: 'prep', runStep: 0, waveStart: 0, waveAt: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), known: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
   };
@@ -431,7 +439,7 @@ function spawnSquirrels(w: World): void {
     id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
     crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
-    saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1,
+    trail: [], saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1,
   });
   w.spawned++;
 }
@@ -703,6 +711,8 @@ export function stepWorld(world: World, inputs: number[]): void {
     for (const s of w.squirrels) {
       if (s.state === 'dead' || s.state === 'safe') continue;
       moveSquirrel(w, s);
+      const key = s.z * w.cols + Math.max(0, Math.min(w.cols - 1, Math.floor(s.x / C)));
+      if (s.trail[s.trail.length - 1] !== key && !s.trail.includes(key)) s.trail.push(key);
       trapsAct(w, s);
       columnTraps(w, s);
       const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
@@ -711,7 +721,8 @@ export function stepWorld(world: World, inputs: number[]): void {
         w.escaped++;
         for (let k = 0; k < w.memory.length; k++) w.memory[k] = Math.max(w.memory[k], s.knows[k]); // the whole flock now knows
         for (const key of s.seen) w.danger[key]++; // ...and where it is dangerous
-        for (const id of s.saw) if (!w.reported.includes(id)) w.reported.push(id); // ...and who died, so it can make gear
+        for (const id of s.saw) if (!w.reported.includes(id)) w.reported.push(id);
+        for (const key of s.trail) w.known[key] = 1; // ...and the way it came (B-016) // ...and who died, so it can make gear
       }
     }
     moveStones(w);

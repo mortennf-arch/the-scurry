@@ -54,6 +54,9 @@ Version 0.4 – 05.12.2026. Living document in English; update it when the struc
 - Combos teach the start too (B-013): `Squirrel.touchPlace` is the cell of the trap that last moved it; a witness of a combo death adds it to `seen`, so the route past a Fan turns red, not only the place of death.
 - Moving between layers through the air: `Squirrel.driftTo` (fan gust or silk steering), one layer at a time when there is room (`drift`); the view slides over `RULES.driftShow` steps. `blown` stops one gust catching it twice; `fanRest` stops two fans playing ping-pong.
 
+## Known ways (B-016)
+`Squirrel.trail` collects the cells it walks; on escape they set `World.known`. `routes.ts` prices a stretch by its real time only if every column of it is known (`knownStretch`), else by `(to - from) * RULES.unknownCost`. The view draws unknown legs dim and thin. Fast forward (F) runs `FAST` sim steps per real step in the view; the sim is unchanged.
+
 ## Waves (B-015)
 `spawnSquirrels` starts a wave only when every squirrel so far is dead or safe, `RULES.wavePause` later (`World.waveAt`; -1 = waiting). `Cmd.Release` during the run sets `waveAt` to now (`betweenWaves`). Squirrels inside a wave come `spawnEvery` apart from `World.waveStart`.
 
