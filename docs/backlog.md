@@ -4,7 +4,7 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 
 ## Neste (forslag i prioritert rekkefølge)
 Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
-1. [~] B-012: evner og merkelapper. Feller og utstyr som data, Paper/Silk parachute, Fan på tvers av lag (bygget; B-013 retter at flokken ikke lærte om vifta; venter på test).
+1. [ ] Poeng og bølger målt mot visjonen: lønner det seg å drepe hele bølgen i én dødssone? (GDD: kjent risiko)
 2. [ ] B-017: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
 3. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
@@ -21,9 +21,11 @@ Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, st�
 ## Parkert (Morten har sagt «ikke nå»)
 
 ## Ferdig
-- [~] Flokken lærer veiene, fast forward på F (B-016, venter på test).
-- [~] Neste bølge når forrige er ferdig (B-015, venter på test).
-- [~] Sandbox for testing, `#sandbox` (B-014, venter på test).
+- [x] Flokken lærer veiene, fast forward på F (B-016, Morten: «behold» 06.12).
+- [x] Neste bølge når forrige er ferdig (B-015, «behold» 06.12).
+- [x] Sandbox for testing, `#sandbox` (B-014, «behold» 06.12).
+- [x] Kombo-vitner husker hvor fella sto (B-013, «behold» 06.12).
+- [x] Feller og utstyr som data, merkelapper, Paper/Silk parachute, Fan (B-012, «behold» 06.12).
 - [x] Veikart og veivalg, flokken husker farlige steder (B-011, Morten: «behold» 05.12).
 - [x] Materialer og graving, fall som læres, the Digger (B-010, Morten: «behold» 05.12).
 - [x] F2-valgene lagres til fil (B-009).

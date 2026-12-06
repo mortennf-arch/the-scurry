@@ -100,6 +100,7 @@ Det siste B-nummeret her blir versjonen som vises i spillet («B-003 · 02.12 15
 **Hvorfor:** Morten testet B-015: alle valgte samme vei, fordi flokken regnet ut raskeste vei uten å ha gått den. Morten: «De kan jo ikke ta raskeste vei når de ikke egentlig vet hva som kommer.» Da blir også veivalget noe flokken lærer (pilar 1), og spilleren kan lokke: la noen slippe unna på én vei, så følger neste bølge etter. Morten sa ja 05.12 14:13. Fast forward ønsket han for å teste raskere.
 **Valgt bort:** Bare mer egenvilje (Morten valgte det først, men læring var en bedre regel). Å vise hvilken vei hvert ekorn vil velge.
 **Konsekvens:** TAPE_RULES 11, nye forventede hasher. Testet: bølge 1 spredte seg over alle lag, bølge 2 og 3 fulgte stort sett de kjente veiene. Bro og the Inventor flyttes til B-017.
+**Behold (Morten 06.12 02:00):** B-012 til B-016 merget sammen. Visjonssjekk (visjonen kom 06.12): B-012, B-013 og B-016 styrker (spilleren outsmarter motsvar og kan lokke flokken); B-014 og fast forward er testverktøy; B-015 er en risiko fordi «ingen slapp unna» fortsatt gir 1000 poeng, så én dødssone kan lønne seg. Poeng og bølger er neste mål.
 
 <!-- Mal for nye beslutninger:
 
