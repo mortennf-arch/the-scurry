@@ -1,4 +1,5 @@
-import { Cell, RULES, cellAt, cellSolid, standable, type Squirrel, type World } from './world';
+import { Cell, KNOW_FALL, RULES, cellAt, cellSolid, standable, type Squirrel, type World } from './world';
+import { GEAR } from '../data/gear';
 
 // The route map (B-011): the level boiled down to the places where the scurry has a choice, and
 // the stretches between them. Squirrels still walk by the rules in world.ts; the map only decides
@@ -132,6 +133,21 @@ function trace(w: World, z: number, c: number, cy: number): Stretch | null {
   return null;
 }
 
+/** Does the flock know this stretch (every column of it walked by a squirrel that got home, B-016)? */
+export function knownStretch(w: World, s: Stretch): boolean {
+  for (let c = s.from + 1; c <= s.to; c++) if (!w.known[s.z * w.cols + c]) return false;
+  return true;
+}
+
+/**
+ * What the flock thinks a stretch takes, in steps: its real time if the flock knows it, else a
+ * guess from its length alone (B-016). Unknown ways all look alike, so the first wave spreads out
+ * on its own will, and later waves follow the ways escapees found.
+ */
+function timeOf(w: World, s: Stretch, g: 0 | 1): number {
+  return knownStretch(w, s) ? s.cost[g] : (s.to - s.from) * RULES.unknownCost;
+}
+
 /** Remembered danger on a stretch, in steps: every death the flock remembers in its columns. */
 function danger(w: World, s: Stretch, seen: number[]): number {
   let n = 0;
@@ -151,7 +167,7 @@ function danger(w: World, s: Stretch, seen: number[]): number {
 function priceOn(w: World, map: RouteMap, z: number, c: number, g: 0 | 1, seen: number[], depth = 0): number {
   const s = map.byStart.get(z * w.cols + c);
   if (!s || depth > w.cols) return Infinity;
-  const here = s.cost[g] + danger(w, s, seen);
+  const here = timeOf(w, s, g) + danger(w, s, seen);
   if (s.home) return here;
   return here + priceAt(w, map, s.z, s.to, g, seen, depth + 1);
 }
@@ -173,7 +189,8 @@ function priceAt(w: World, map: RouteMap, z: number, c: number, g: 0 | 1, seen: 
  */
 export function chooseLayer(w: World, s: Squirrel, c: number, options: number[], rnd: () => number): number {
   const map = routeMap(w);
-  const g: 0 | 1 = s.knows[3] > 0 || s.digger ? 1 : 0;
+  // Group 1 gets down deadly drops: it climbs down, digs down, or glides (B-012).
+  const g: 0 | 1 = s.knows[KNOW_FALL] > 0 || s.digger || (s.gear >= 0 && GEAR[s.gear].glide > 0) ? 1 : 0;
   let best = options[0], bestPrice = Infinity;
   for (const z of options) {
     const price = (z === s.z ? 0 : RULES.crossSteps) + priceOn(w, map, z, c, g, s.seen) + rnd() * RULES.willSpread;

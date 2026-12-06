@@ -19,19 +19,20 @@ export interface ActionState {
   pointerY: number;  // -1 (bottom) .. 1 (top)
   use: boolean;      // edge-triggered: use the selected tool at the pointer
   stone: boolean;    // edge-triggered: drop a stone at the pointer, whatever tool is selected
-  tool: number;      // edge-triggered: 1..5 picks a tool, 0 = no pick
+  tool: number;      // edge-triggered: 1..6 picks a tool, 0 = no pick
   toolCycle: number; // edge-triggered: -1 / 1 steps through the tools
   layerStep: number; // edge-triggered: -1 (towards the front) / 1 (towards the back) steps the aimed layer
   orbitX: number;    // camera turn since the last poll (pixels of drag), presentation only
   orbitY: number;
   orbitReset: boolean; // edge-triggered: camera back to its default angle
   routes: boolean;   // edge-triggered: show/hide the route lines (B-011)
+  fast: boolean;     // edge-triggered: fast forward on/off (B-016), presentation only
   restart: boolean;  // edge-triggered
 }
 
 export const emptyActions = (): ActionState => ({
   moveX: 0, moveY: 0, a: false, b: false, pause: false, debug: false, navX: 0, navY: 0, accept: false, back: false,
-  pointerX: NaN, pointerY: NaN, use: false, stone: false, tool: 0, toolCycle: 0, layerStep: 0, orbitX: 0, orbitY: 0, orbitReset: false, routes: false, restart: false,
+  pointerX: NaN, pointerY: NaN, use: false, stone: false, tool: 0, toolCycle: 0, layerStep: 0, orbitX: 0, orbitY: 0, orbitReset: false, routes: false, fast: false, restart: false,
 });
 
 /** A source of actions: one keyboard layout or one gamepad. */
@@ -55,7 +56,7 @@ export function mergeActions(states: ActionState[]): ActionState {
     if (!Number.isNaN(s.pointerX)) { out.pointerX = s.pointerX; out.pointerY = s.pointerY; }
     out.use ||= s.use; out.stone ||= s.stone; out.restart ||= s.restart;
     out.tool ||= s.tool; out.toolCycle ||= s.toolCycle; out.layerStep ||= s.layerStep;
-    out.orbitX += s.orbitX; out.orbitY += s.orbitY; out.orbitReset ||= s.orbitReset; out.routes ||= s.routes;
+    out.orbitX += s.orbitX; out.orbitY += s.orbitY; out.orbitReset ||= s.orbitReset; out.routes ||= s.routes; out.fast ||= s.fast;
   }
   return out;
 }
