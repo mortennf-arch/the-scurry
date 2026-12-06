@@ -1,4 +1,4 @@
-import { pack, type Cmd } from './simInput';
+import { Cmd, pack } from './simInput';
 import { createWorld, stepWorld, type World } from './world';
 
 // A tape is a whole play session as data: the seed, the number of players and the packed input of
@@ -9,7 +9,7 @@ import { createWorld, stepWorld, type World } from './world';
 // TAPE_RULES is the version of the game rules. When a change to src/core alters how the game plays
 // (on purpose), bump it, re-record or --write the expected hashes, and log it as a B-entry.
 
-export const TAPE_RULES = 11;
+export const TAPE_RULES = 12;
 
 export interface Tape {
   rules: number;
@@ -41,14 +41,24 @@ export function playTape(tape: Tape, onStep?: (world: World) => void): World {
   return world;
 }
 
-/** A tape of made-up but repeatable input, so the determinism check has something before real tapes exist. */
+/**
+ * A tape of made-up but repeatable input, so the determinism check has something before real tapes
+ * exist. It picks two branches first (B-017; odd seeds Mechanical + Kinetic, even seeds Wildlife +
+ * Roadworks), then now and then sends a command at a random cell: traps, stones, digging, building,
+ * buying a node, whistling and an early release.
+ */
 export function syntheticTape(seed: number, players: number, steps: number): Tape {
   let s = seed | 0;
   const rnd = () => ((s = Math.imul(s ^ (s >>> 13), 0x5bd1e995) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
-  const inputs: number[][] = [];
-  for (let i = 0; i < steps; i++) {
-    // Now and then a command at a random cell: traps, stones, digging and an early release.
-    inputs.push(Array.from({ length: players }, () => (i % 37 === 0 ? pack({ cmd: (1 + Math.floor(rnd() * 7)) as Cmd, cx: Math.floor(rnd() * 60), cy: rnd() < 0.6 ? 12 + Math.floor(rnd() * 5) : Math.floor(rnd() * 20), cz: Math.floor(rnd() * 3) }) : 0)));
+  const picks = seed % 2 === 1 ? [[0, 0, 0], [1, 1, 1]] : [[3, 0, 0], [2, 1, 0]];
+  const inputs: number[][] = picks.map(([cx, cy, cz]) => Array.from({ length: players }, () => pack({ cmd: Cmd.Pick, cx, cy, cz })));
+  for (let i = inputs.length; i < steps; i++) {
+    inputs.push(Array.from({ length: players }, () => {
+      if (i % 37 !== 0) return 0;
+      const cmd = 1 + Math.floor(rnd() * 19);
+      if (cmd === Cmd.Buy) return pack({ cmd, cx: Math.floor(rnd() * 4), cy: 1, cz: rnd() < 0.5 ? 0 : 1 });
+      return pack({ cmd, cx: Math.floor(rnd() * 60), cy: rnd() < 0.6 ? 12 + Math.floor(rnd() * 5) : Math.floor(rnd() * 20), cz: Math.floor(rnd() * 3) });
+    }));
   }
   return { rules: TAPE_RULES, seed, players, inputs };
 }

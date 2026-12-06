@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { SIM_DT } from '../config';
-import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, reportedCount, roundTotal, betweenWaves, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
-import { TRAPS } from '../data/traps';
+import { Cause, Cell, KNOW_FALL, RULES, TrapKind, canBuild, canDig, canDropStone, canPlace, cellAt, cellSolid, createWorld, ownsTool, reportedCount, roundTotal, betweenWaves, score, stepWorld, type Squirrel, type Trap, type World } from '../core/world';
+import { TRAPS, trapIndex } from '../data/traps';
+import { BRANCHES } from '../data/branches';
+import { TalentPanel } from './TalentPanel';
 import { GEAR } from '../data/gear';
 import { TapeRecorder } from '../core/tape';
 import { routeMap } from '../core/routes';
@@ -29,27 +31,36 @@ const C = RULES.cell;
  *  the old bottom and the camera framing from B-009 stays the same. */
 const VIEW_ROWS = 20;
 
-type Tool = 1 | 2 | 3 | 4 | 5 | 6; // spikes, snap trap, seesaw, stone, dig, fan
-const TOOLS: Tool[] = [1, 2, 3, 4, 5, 6];
-const DIG: Tool = 5;
-const STONE: Tool = 4;
-/** The trap each trap tool places (index into TRAPS). */
-const TOOL_TRAP: Partial<Record<Tool, number>> = { 1: TrapKind.Spikes, 2: TrapKind.Snap, 3: TrapKind.Seesaw, 6: TrapKind.Fan };
-const TOOL_NAMES: Record<Tool, [string, string]> = {
-  1: TRAPS[TrapKind.Spikes].name,
-  2: TRAPS[TrapKind.Snap].name,
-  3: TRAPS[TrapKind.Seesaw].name,
-  4: ['Stein', 'Rock'],
-  5: ['Grav', 'Dig'],
-  6: TRAPS[TrapKind.Fan].name,
+/**
+ * A tool is a trap id (src/data/traps.ts) or one of these. Which tools the player has comes from the
+ * branches and nodes picked (B-017, ownsTool); Rock is always there.
+ */
+type Tool = string;
+const TOOL_NAMES: Record<string, [string, string]> = {
+  rock: ['Stein', 'Rock'], dig: ['Grav', 'Dig'], wall: ['Mur', 'Wall'], whistle: ['Fløyte', 'Whistle'],
 };
+const toolName = (t: Tool): [string, string] => TOOL_NAMES[t] ?? TRAPS[trapIndex(t)].name;
+/** One line on what a tool does: the node's text for B-017 tools, these for the rest. */
+const TOOL_TEXT: Record<string, [string, string]> = {
+  spikes: ['Dreper den som går i den', 'Kills whoever walks into it'],
+  snap: ['Smeller igjen på alle i ruta, lades på nytt', 'Snaps shut on everyone in the cell, then reloads'],
+  seesaw: ['Kaster dem opp og fram', 'Throws them up and forward'],
+  fan: ['Blåser dem ett lag bakover', 'Blows them one layer back'],
+  dig: ['Fjern en rute med jord', 'Remove a cell of dirt'],
+  rock: ['Slipp en stein (også høyreklikk)', 'Drop a rock (right click too)'],
+};
+function toolText(t: Tool): [string, string] | undefined {
+  for (const b of BRANCHES) for (const tier of b.tiers) for (const n of tier) if (n.gives === t) return n.text;
+  return TOOL_TEXT[t];
+}
 /** Gear colours (index into GEAR): paper, silk. */
 const GEAR_COLOURS = [0xefe9d8, 0xd8423a];
 
-/** What the flock can know (index = Cause): the three trap kinds, then falls. */
-const KNOW_NAMES: [string, string][] = [['Spikergrop', 'Spike pit'], ['Slagfelle', 'Snap trap'], ['Vippe', 'Seesaw'], ['Fall', 'Falls']];
-/** Mark colours per kind: spikes, snap trap, seesaw, falls. */
-const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff', '#d99cff'];
+/** What the flock can know (index into Squirrel.knows): three trap kinds, falls, then the B-017 traps. */
+const KNOW_NAMES: [string, string][] = [['Spikergrop', 'Spike pit'], ['Slagfelle', 'Snap trap'], ['Vippe', 'Seesaw'], ['Fall', 'Falls'],
+  ['Sag', 'Saw'], ['Kubbe', 'Falling Log'], ['Trampoline', 'Trampoline'], ['Rampe', 'Ramp']];
+/** Mark colours per kind: spikes, snap trap, seesaw, falls, saw, log, trampoline, ramp. */
+const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff', '#d99cff', '#ff5f7a', '#c99a5b', '#7dffb2', '#b0b8ff'];
 
 const COL = {
   ground: 0x4a505c, top: 0x6f7d5a, back: 0x1c2029, squirrel: 0xc47a3c, belly: 0xe8c39a,
@@ -67,7 +78,14 @@ export class GameView {
   private recorder!: TapeRecorder;
   private acc = 0;
   private last = performance.now();
-  private tool: Tool = 1;
+  private tool: Tool = 'rock';
+  private panel!: TalentPanel;
+  /** Floating "+300" over each death (B-017). */
+  private popups: { sp: THREE.Sprite; born: number }[] = [];
+  private swarmMeshes = new Map<number, THREE.Group>();
+  private oilDrawn = new Set<number>();
+  private chuteDrawn = new Set<number>();
+  private whistleRing!: THREE.Mesh;
   private pending: number[] = [];
   private hoverCell: { cx: number; cy: number; cz: number } | null = null;
   private aim = -1;
@@ -149,6 +167,8 @@ export class GameView {
     // The version, always on screen, so the tester can see that the newest build is running.
     version.textContent = `${L('Versjon', 'Version')} ${BUILD}${SANDBOX ? ' · SANDBOX' : ''}`;
     host.append(this.hud, this.banner, version);
+    // B-017: the department picker and the talent tree. Their buttons only queue commands for the sim.
+    this.panel = new TalentPanel(host, (cmd) => this.pending.push(cmd));
 
     window.addEventListener('keydown', (e) => { if (e.code === 'F8') { e.preventDefault(); this.saveTape(); } });
     window.addEventListener('resize', () => this.resize());
@@ -174,6 +194,14 @@ export class GameView {
     this.scene.add(this.dyn);
     this.squirrelMeshes.clear();
     this.trapMeshes.clear();
+    this.swarmMeshes.clear();
+    this.oilDrawn.clear();
+    this.chuteDrawn.clear();
+    this.popups = [];
+    this.whistleRing = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8 }));
+    this.whistleRing.visible = false;
+    this.dyn.add(this.whistleRing);
+    this.panel?.reset();
     this.stoneMeshes.clear();
     this.marks.clear();
     this.splatted.clear();
@@ -446,8 +474,10 @@ export class GameView {
       const [a] = this.input.poll();
       if (a.debug) toggleTuning();
       if (a.restart) { this.restart(); return; }
-      if (a.tool) this.tool = a.tool as Tool;
-      if (a.toolCycle) this.tool = ((((this.tool - 1 + a.toolCycle) % TOOLS.length) + TOOLS.length) % TOOLS.length + 1) as Tool;
+      const tools = this.toolList();
+      if (a.tool && tools[a.tool - 1]) this.tool = tools[a.tool - 1];
+      if (a.toolCycle) { const i = tools.indexOf(this.tool), n = tools.length; this.tool = tools[(((i + a.toolCycle) % n) + n) % n]; }
+      if (!tools.includes(this.tool)) this.tool = tools[0];
       if (a.orbitReset) { this.yaw = 0; this.pitch = 0; }
       if (a.routes) this.showRoutes = !this.showRoutes;
       if (a.fast) this.fast = !this.fast;
@@ -462,13 +492,10 @@ export class GameView {
       }
       this.hoverCell = this.pointerCell(a.pointerX, a.pointerY);
       const cell = this.hoverCell;
-      if (a.accept && (this.world.phase === 'prep' || betweenWaves(this.world))) this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0, cz: 0 }));
+      const ready = this.world.phase === 'prep' ? this.world.prepAt >= 0 : betweenWaves(this.world);
+      if (a.accept && ready) this.pending.push(pack({ cmd: Cmd.Release, cx: 0, cy: 0, cz: 0 }));
       if (cell && a.stone) this.pending.push(pack({ cmd: Cmd.DropStone, ...cell }));
-      if (cell && a.use) {
-        const trap = TOOL_TRAP[this.tool];
-        const cmd = this.tool === STONE ? Cmd.DropStone : this.tool === DIG ? Cmd.Dig : (TRAPS[trap!].cmd as Cmd);
-        this.pending.push(pack({ cmd, ...cell }));
-      }
+      if (cell && a.use) this.pending.push(pack({ cmd: this.toolCmd(this.tool), ...cell }));
       // One command per step, in order; a double click lands on two steps.
       const inputs = [this.pending.shift() ?? NO_INPUT];
       this.recorder.push(inputs);
@@ -476,6 +503,33 @@ export class GameView {
       this.acc -= SIM_DT;
     }
     this.draw();
+  }
+
+  /** The tools the player has now, in order (number keys pick them): traps, then Dig, Wall, Rock, Whistle. */
+  private toolList(): Tool[] {
+    const w = this.world;
+    const list: Tool[] = TRAPS.filter((d) => ownsTool(w, d.id)).map((d) => d.id);
+    for (const t of ['dig', 'wall']) if (ownsTool(w, t)) list.push(t);
+    list.push('rock');
+    if (ownsTool(w, 'whistle')) list.push('whistle');
+    return list;
+  }
+
+  private toolCmd(t: Tool): number {
+    if (t === 'rock') return Cmd.DropStone;
+    if (t === 'dig') return Cmd.Dig;
+    if (t === 'wall') return Cmd.Build;
+    if (t === 'whistle') return Cmd.Whistle;
+    return TRAPS[trapIndex(t)].cmd;
+  }
+
+  /** Would the selected tool work at this cell now? */
+  private canUse(cx: number, cy: number, cz: number): boolean {
+    const w = this.world;
+    if (this.tool === 'dig') return canDig(w, cx, cy, cz);
+    if (this.tool === 'wall') return canBuild(w, cx, cy, cz);
+    if (this.tool === 'whistle') return w.phase === 'run';
+    return canPlace(w, cx, cy, cz, trapIndex(this.tool));
   }
 
   /**
@@ -508,7 +562,7 @@ export class GameView {
       // standing on it, where traps go; a hit on a side below the surface aims at the box itself.
       const { layer: cz, cells } = hit.object.userData as { layer: number; cells: [number, number][] };
       const [cx, cy] = cells[hit.instanceId];
-      if (this.tool === DIG) return { cx, cy, cz }; // digging takes the box itself
+      if (this.tool === 'dig') return { cx, cy, cz }; // digging takes the box itself
       return !cellSolid(w, cx, cy - 1, cz) ? { cx, cy: cy - 1, cz } : { cx, cy, cz };
     }
     for (let z = 0; z < w.layers; z++) { const c = cellIn(z); if (c) return c; }
@@ -543,6 +597,9 @@ export class GameView {
     this.drawRoutes();
     for (const s of w.squirrels) this.drawSquirrel(s);
     for (const t of w.traps) this.drawTrap(t);
+    this.drawSwarms();
+    this.drawGround();
+    this.drawPopups();
     this.drawStones();
     this.drawGibs();
     this.drawHover();
@@ -604,7 +661,7 @@ export class GameView {
     }
     this.drawMark(s);
     if (s.state === 'dead') {
-      if (!this.splatted.has(s.id)) { this.splatted.add(s.id); this.splat(s); }
+      if (!this.splatted.has(s.id)) { this.splatted.add(s.id); this.splat(s); this.popup(s); }
       g.visible = false;
       return;
     }
@@ -773,6 +830,8 @@ export class GameView {
         arrow.rotation.x = back ? -Math.PI / 2 : Math.PI / 2;
         arrow.position.set(0, reach * 0.5, back ? -0.2 : 0.2);
         g.add(box, blades, col, arrow);
+      } else if (t.kind >= TrapKind.Saw) {
+        this.buildTrap(t, g);
       } else {
         const pivot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 3), this.mats.wood);
         pivot.position.y = 0.06;
@@ -798,6 +857,248 @@ export class GameView {
       g.getObjectByName('plank')!.rotation.z = -0.25 + k * 0.7;
     } else if (t.kind === TrapKind.Fan) {
       g.getObjectByName('blades')!.rotation.y = (performance.now() / 1000) * (since < 30 ? 40 : 14);
+    } else if (t.kind >= TrapKind.Saw) {
+      this.animateTrap(t, g, since);
+    }
+  }
+
+  /** Top of the ground in a column of a layer (sim y), or the bottom of the level. */
+  private groundTop(cx: number, z: number): number {
+    for (let cy = 0; cy < this.world.rows; cy++) if (cellSolid(this.world, cx, cy, z)) return cy * C;
+    return this.world.rows * C;
+  }
+
+  /** Grey-box meshes for the B-017 traps and animals, built once in the trap's group. */
+  private buildTrap(t: Trap, g: THREE.Group): void {
+    const s = C * UNIT;
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, name = '') => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.name = name;
+      g.add(m);
+      return m;
+    };
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.7 });
+    if (t.kind === TrapKind.Saw) {
+      const rail = TRAPS[t.kind].rail ?? 0;
+      add(new THREE.BoxGeometry(s * (rail + 1), 0.03, 0.08), this.mats.metal, (rail * s) / 2, 0.015, 0);
+      const disc = add(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 20), this.mats.metal, 0, 0.17, 0, 'disc');
+      disc.rotation.x = Math.PI / 2;
+      for (let i = 0; i < 8; i++) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 4), this.mats.metal);
+        const a = (i / 8) * Math.PI * 2;
+        tooth.position.set(Math.cos(a) * 0.19, 0, Math.sin(a) * 0.19);
+        tooth.rotation.z = -Math.PI / 2;
+        tooth.rotation.y = -a;
+        disc.add(tooth);
+      }
+    } else if (t.kind === TrapKind.Log) {
+      add(new THREE.BoxGeometry(s * 0.9, 0.02, 0.3), this.mats.metal, 0, 0.01, 0);
+      for (const x of [-s * 1.4, s * 1.4]) add(new THREE.BoxGeometry(0.04, s * 2.4, 0.04), this.mats.wood, x, s * 1.2, 0);
+      const log = add(new THREE.CylinderGeometry(0.14, 0.14, s * 3, 12), this.mats.wood, 0, s * 2.1, 0, 'log');
+      log.rotation.z = Math.PI / 2;
+    } else if (t.kind === TrapKind.Trampoline) {
+      for (const x of [-0.15, 0.15]) for (const z of [-0.1, 0.1]) add(new THREE.BoxGeometry(0.03, 0.1, 0.03), this.mats.metal, x, 0.05, z);
+      add(new THREE.BoxGeometry(s * 0.85, 0.02, 0.26), new THREE.MeshStandardMaterial({ color: 0x3a7bd5, roughness: 0.6 }), 0, 0.1, 0, 'bed');
+    } else if (t.kind === TrapKind.Bowling) {
+      // A ball on a rack, and a white mark in its column on every layer: where it will roll through.
+      add(new THREE.BoxGeometry(0.3, 0.05, 0.3), this.mats.wood, 0, 0.025, 0);
+      add(new THREE.SphereGeometry(0.16, 16, 12), dark, 0, 0.21, 0, 'ball');
+      const tx = t.cx * C + C / 2;
+      for (let z = 0; z < this.world.layers; z++) {
+        if (z === t.cz) continue;
+        const m = add(new THREE.BoxGeometry(s * 0.8, 0.01, 0.06), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), 0,
+          this.toY(this.groundTop(t.cx, z)) - this.toY((t.cy + 1) * C) + 0.01, this.toZ(z, tx) - this.toZ(t.cz, tx));
+        m.castShadow = false;
+      }
+    } else if (t.kind === TrapKind.Ramp) {
+      const w = add(new THREE.BoxGeometry(s * 1.0, 0.05, 0.28), this.mats.wood, 0, 0.09, 0);
+      w.rotation.z = 0.35;
+    } else if (t.kind === TrapKind.Owl) {
+      add(new THREE.BoxGeometry(0.05, s * 2.5, 0.05), this.mats.wood, 0, s * 1.25, 0);
+      const owl = new THREE.Group();
+      owl.name = 'owl';
+      owl.position.y = s * 2.5 + 0.13;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.18), new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.9 }));
+      body.castShadow = true;
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd84a });
+      for (const x of [-0.05, 0.05]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), eyeMat); e.position.set(x, 0.06, 0.1); owl.add(e); }
+      owl.add(body);
+      g.add(owl);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(TRAPS[t.kind].reach * s - 0.03, TRAPS[t.kind].reach * s, 48), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.01;
+      g.add(ring);
+    } else if (t.kind === TrapKind.Wasps) {
+      add(new THREE.BoxGeometry(0.04, s * 1.2, 0.04), this.mats.wood, 0, s * 0.6, 0);
+      const nest = add(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc9b07a, roughness: 1 }), 0.08, s * 1.1, 0, 'nest');
+      nest.scale.set(1, 1.3, 1);
+    } else if (t.kind === TrapKind.Cat) {
+      const cat = new THREE.Group();
+      cat.name = 'cat';
+      const fur = new THREE.MeshStandardMaterial({ color: 0x3b3b44, roughness: 0.9 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.15), fur); body.position.y = 0.14; body.name = 'body';
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.14), fur); head.position.set(0.22, 0.24, 0); head.name = 'head';
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.04), fur); tail.position.set(-0.2, 0.26, 0); tail.rotation.z = 0.4; tail.name = 'tail';
+      for (const z of [-0.04, 0.04]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 4), fur); ear.position.set(0.22, 0.33, z); cat.add(ear); }
+      for (const m of [body, head, tail]) { m.castShadow = true; cat.add(m); }
+      const zz = new THREE.Sprite(this.textMat('z z', '#a8c8ff'));
+      zz.scale.setScalar(0.3); zz.position.set(0.1, 0.55, 0); zz.name = 'zz';
+      cat.add(zz);
+      g.add(cat);
+      // The basket it came from.
+      add(new THREE.BoxGeometry(0.3, 0.06, 0.24), this.mats.wood, 0, 0.03, 0);
+    }
+  }
+
+  /** Per-frame movement of the B-017 traps: the saw on its rail, the log, the bed, the ball, the owl's swoop, the cat. */
+  private animateTrap(t: Trap, g: THREE.Group, since: number): void {
+    const s = C * UNIT;
+    const tx = t.cx * C + C / 2;
+    if (t.kind === TrapKind.Saw) {
+      const disc = g.getObjectByName('disc')!;
+      disc.position.x = (t.x - tx) * UNIT;
+      disc.rotation.y = -(performance.now() / 1000) * 20 * t.dir;
+    } else if (t.kind === TrapKind.Log) {
+      // Drops fast when it fires, then winds back up while it reloads.
+      const log = g.getObjectByName('log')!;
+      const k = since < 10 ? since / 10 : t.reload > 0 ? Math.min(1, t.reload / (TRAPS[t.kind].reload - 10)) : 0;
+      log.position.y = s * 2.1 - k * (s * 2.1 - 0.15);
+    } else if (t.kind === TrapKind.Trampoline) {
+      g.getObjectByName('bed')!.position.y = 0.1 - (since < 15 ? Math.sin((since / 15) * Math.PI) * 0.06 : 0);
+    } else if (t.kind === TrapKind.Bowling) {
+      const ball = g.getObjectByName('ball')!;
+      if (since < 45) {
+        // Rolls from the front layer to the back one through its column.
+        const f = (since / 45) * (this.world.layers - 0.5) - 0.25;
+        const layer = Math.max(0, Math.min(this.world.layers - 1, f));
+        const lo = Math.floor(layer), hi = Math.min(this.world.layers - 1, lo + 1), k = layer - lo;
+        const gy = this.groundTop(t.cx, lo) * (1 - k) + this.groundTop(t.cx, hi) * k;
+        ball.position.set(0, this.toY(gy) - this.toY((t.cy + 1) * C) + 0.16, this.toZ(layer, tx) - this.toZ(t.cz, tx));
+        ball.rotation.x -= 0.2;
+      } else {
+        ball.position.set(0, 0.21, 0);
+      }
+    } else if (t.kind === TrapKind.Owl) {
+      const owl = g.getObjectByName('owl')!;
+      const home = new THREE.Vector3(0, s * 2.5 + 0.13, 0);
+      if (since < 40) {
+        const k = Math.sin((since / 40) * Math.PI);
+        owl.position.set(home.x + ((t.x - tx) * UNIT) * k, home.y + (this.toY(t.y) - this.toY((t.cy + 1) * C) + 0.15 - home.y) * k, 0);
+      } else {
+        owl.position.copy(home);
+        owl.rotation.y = Math.sin(performance.now() / 900 + t.id) * 0.6; // looking around
+      }
+    } else if (t.kind === TrapKind.Wasps) {
+      const nest = g.getObjectByName('nest')!;
+      const empty = t.reload > 0;
+      (nest as THREE.Mesh).scale.set(empty ? 0.8 : 1, empty ? 1.0 : 1.3, empty ? 0.8 : 1);
+      nest.rotation.z = since < 20 ? Math.sin(since) * 0.4 : 0;
+    } else if (t.kind === TrapKind.Cat) {
+      const cat = g.getObjectByName('cat')!;
+      cat.position.x = (t.x - tx) * UNIT;
+      cat.scale.x = t.dir;
+      const asleep = t.rest > 0;
+      cat.scale.y = asleep ? 0.6 : 1;
+      cat.getObjectByName('zz')!.visible = asleep;
+      cat.getObjectByName('tail')!.rotation.z = 0.4 + Math.sin(performance.now() / 300 + t.id) * (asleep ? 0.05 : 0.3);
+    }
+  }
+
+  private textMats = new Map<string, THREE.SpriteMaterial>();
+  /** A sprite material with a short text, cached. */
+  private textMat(text: string, colour: string): THREE.SpriteMaterial {
+    const key = `${text}|${colour}`;
+    let mat = this.textMats.get(key);
+    if (!mat) {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 128;
+      const g = cv.getContext('2d')!;
+      g.font = 'bold 72px system-ui';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 10; g.strokeStyle = '#000a';
+      g.fillStyle = colour;
+      g.strokeText(text, 128, 66); g.fillText(text, 128, 66);
+      mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true });
+      this.textMats.set(key, mat);
+    }
+    return mat;
+  }
+
+  /** "+300" where a squirrel died: gold for a clever kill, grey when the same trap has paid too often (B-017). */
+  private popup(s: Squirrel): void {
+    if (s.worth <= 0) return;
+    const clever = s.worth >= RULES.cleverPoints;
+    const sp = new THREE.Sprite(this.textMat(`+${s.worth}`, clever ? '#ffd84a' : s.worth >= RULES.naivePoints ? '#e8edf5' : '#8a94a6').clone());
+    sp.renderOrder = 11;
+    sp.scale.set(0.9, 0.45, 1).multiplyScalar(clever ? 1 : 0.75);
+    sp.position.set(this.toX(s.x), this.toY(s.y) + 0.5, this.toZ(s.z, s.x) + 0.1);
+    this.dyn.add(sp);
+    this.popups.push({ sp, born: performance.now() });
+  }
+
+  private drawPopups(): void {
+    const now = performance.now();
+    for (const p of this.popups) {
+      const age = (now - p.born) / 1000;
+      p.sp.position.y += 0.006;
+      p.sp.material.opacity = Math.max(0, 1 - age / 1.6);
+      if (age > 1.6) this.dyn.remove(p.sp);
+    }
+    this.popups = this.popups.filter((p) => (now - p.born) / 1000 <= 1.6);
+  }
+
+  /** Wasp swarms: a cloud of buzzing dots (B-017). */
+  private drawSwarms(): void {
+    const alive = new Set<number>();
+    for (const sw of this.world.swarms) {
+      alive.add(sw.id);
+      let g = this.swarmMeshes.get(sw.id);
+      if (!g) {
+        g = new THREE.Group();
+        const y = new THREE.MeshBasicMaterial({ color: 0xffd84a }), b = new THREE.MeshBasicMaterial({ color: 0x111111 });
+        for (let i = 0; i < 12; i++) g.add(new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), i % 2 ? y : b));
+        this.dyn.add(g);
+        this.swarmMeshes.set(sw.id, g);
+      }
+      g.position.set(this.toX(sw.x), this.toY(sw.y), this.toZ(sw.z, sw.x));
+      const tNow = performance.now() / 1000;
+      g.children.forEach((m, i) => m.position.set(Math.sin(tNow * 13 + i * 1.7) * 0.15, Math.cos(tNow * 11 + i * 2.3) * 0.1, Math.sin(tNow * 9 + i) * 0.1));
+    }
+    for (const [id, g] of this.swarmMeshes) if (!alive.has(id)) { this.dyn.remove(g); this.swarmMeshes.delete(id); }
+  }
+
+  /** Oil from a Greasy Snap, chutes from Dig Through, and the Whistle's ring (B-017). */
+  private drawGround(): void {
+    const w = this.world;
+    const s = C * UNIT;
+    w.oil.forEach((v, key) => {
+      if (!v || this.oilDrawn.has(key)) return;
+      this.oilDrawn.add(key);
+      const z = Math.floor(key / w.cols), cx = key % w.cols, x = cx * C + C / 2;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(s, 0.28), new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.05, metalness: 0.6 }));
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = this.yawAt(z, x);
+      m.position.set(this.toX(x), this.toY(this.groundTop(cx, z)) + 0.006, this.toZ(z, x));
+      this.dyn.add(m);
+    });
+    w.chute.forEach((v, key) => {
+      if (!v || this.chuteDrawn.has(key)) return;
+      this.chuteDrawn.add(key);
+      const z = Math.floor(key / w.cols), cx = key % w.cols, x = cx * C + C / 2;
+      const to = z > 0 ? z - 1 : z + 1;
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 8), new THREE.MeshBasicMaterial({ color: 0xff9a3d, transparent: true, opacity: 0.7 }));
+      arrow.rotation.x = to < z ? Math.PI / 2 : -Math.PI / 2;
+      arrow.position.set(this.toX(x), this.toY(this.groundTop(cx, z)) + 0.15, this.toZ(z, x) + (to < z ? 0.15 : -0.15));
+      this.dyn.add(arrow);
+    });
+    const on = w.whistleUntil >= w.step;
+    this.whistleRing.visible = on;
+    if (on) {
+      this.whistleRing.position.set(this.toX(w.whistleX), this.toY(w.whistleY) + 0.05, this.toZ(w.whistleZ, w.whistleX));
+      this.whistleRing.rotation.x = -Math.PI / 2;
+      this.whistleRing.scale.setScalar(1 + 0.25 * Math.sin(performance.now() / 120));
     }
   }
 
@@ -825,7 +1126,7 @@ export class GameView {
     if (!c || this.world.phase === 'done') { this.hover.visible = false; return; }
     this.hover.rotation.y = this.yawAt(c.cz, c.cx * C + C / 2);
     this.hover.visible = true;
-    const isStone = this.tool === STONE;
+    const isStone = this.tool === 'rock';
     if (isStone) {
       this.hover.scale.set(0.5, this.world.rows, 0.5);
       this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY((this.world.rows * C) / 2), this.toZ(c.cz, c.cx * C + C / 2));
@@ -833,10 +1134,10 @@ export class GameView {
       m.opacity = 0.12;
     } else {
       // Digging marks the box a little larger, so it shows around the ground it takes away.
-      const dig = this.tool === DIG;
+      const dig = this.tool === 'dig';
       this.hover.scale.set(dig ? 1.12 : 1, dig ? 1.12 : 1, dig ? this.slab(c.cx * C + C / 2) / (C * UNIT) + 0.1 : 1);
       this.hover.position.set(this.toX(c.cx * C + C / 2), this.toY(c.cy * C + C / 2), this.toZ(c.cz, c.cx * C + C / 2));
-      m.color.setHex((dig ? canDig(this.world, c.cx, c.cy, c.cz) : canPlace(this.world, c.cx, c.cy, c.cz)) ? COL.ok : COL.bad);
+      m.color.setHex(this.canUse(c.cx, c.cy, c.cz) ? COL.ok : COL.bad);
       m.opacity = dig ? 0.4 : 0.28;
     }
   }
@@ -897,13 +1198,17 @@ export class GameView {
   private drawHud(): void {
     const w = this.world;
     const total = roundTotal(w) === Infinity ? '∞' : roundTotal(w);
-    const tools = TOOLS.map((t) => {
-      const name = L(...TOOL_NAMES[t]);
-      return t === this.tool ? `[${t} ${name}]` : ` ${t} ${name} `;
-    }).join('  ');
+    // Eight tools per line, so a long list (the sandbox) does not run under the talent panel.
+    const toolCells = this.toolList().map((t, i) => {
+      const name = L(...toolName(t));
+      return t === this.tool ? `[${i + 1} ${name}]` : ` ${i + 1} ${name} `;
+    });
+    const tools = toolCells.reduce<string[]>((rows, c, i) => { if (i % 8 === 0) rows.push(''); rows[rows.length - 1] += (i % 8 ? '  ' : '') + c; return rows; }, []).join('\n');
     const stoneLeft = Math.max(0, w.stoneReady - w.step);
+    const about = toolText(this.tool);
     const lines = [
       tools,
+      about ? `${L(...toolName(this.tool))}: ${L(...about)}` : '',
       L(`Feller igjen: ${w.sandbox ? '∞' : w.budget}   Graving igjen: ${w.sandbox ? '∞' : w.digsLeft}   Stein: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'klar'}`,
         `Traps left: ${w.sandbox ? '∞' : w.budget}   Digs left: ${w.sandbox ? '∞' : w.digsLeft}   Rock: ${w.phase !== 'run' ? '–' : stoneLeft ? (stoneLeft / 60).toFixed(1) + ' s' : 'ready'}`),
       L(`Sikter på: ${this.aimText('no')}   (Q/E bytter)`, `Aiming at: ${this.aimText('en')}   (Q/E to change)`),
@@ -912,18 +1217,21 @@ export class GameView {
       L(`Flokken lager: ${this.gearText('no')}`, `The scurry makes: ${this.gearText('en')}`),
       L(`Drept ${w.kills}/${total} · Kombo ${w.combos} · Slapp unna ${w.escaped} · Poeng ${score(w)}`,
         `Killed ${w.kills}/${total} · Combo ${w.combos} · Escaped ${w.escaped} · Score ${score(w)}`),
-      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–6: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake · V: ruter · F: spol fram · mellomrom: slipp dem løs (eller neste bølge) · R: på nytt · F2: justering',
-        'Left click: use · right click: rock · wheel/1–6: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset · V: routes · F: fast forward · space: release them (or the next wave) · R: restart · F2: tuning'),
+      L('Ekorn som vet noe, gir 3x poeng. Samme felle på uvitende ekorn gir mindre hver gang.',
+        'Squirrels that know something are worth 3x. The same trap on clueless ones pays less each time.'),
+      L('Venstreklikk: bruk · høyreklikk: stein · hjul/1–9: verktøy · Q/E: lag · midtknapp-dra eller Z/X: drei kamera, C: tilbake\nV: ruter · F: spol fram · mellomrom: slipp dem løs (eller neste bølge) · R: på nytt · F2: justering',
+        'Left click: use · right click: rock · wheel/1–9: tool · Q/E: layer · middle-drag or Z/X: turn camera, C: reset\nV: routes · F: fast forward · space: release them (or the next wave) · R: restart · F2: tuning'),
       `${L('steg', 'step')} ${w.step} · ${this.hashText()}${this.fast ? `   »» ${FAST}x (F)` : ''}`,
     ];
     this.hud.textContent = lines.join('\n');
+    this.panel.update(w);
     if (w.phase === 'prep') {
-      const left = Math.ceil((RULES.prepSteps - w.step) / 60);
-      this.banner.textContent = L(`Gjør klar fellene · ${left}`, `Set your traps · ${left}`);
+      const left = Math.ceil((RULES.prepSteps - (w.step - w.prepAt)) / 60);
+      this.banner.textContent = w.prepAt < 0 ? '' : L(`Gjør klar fellene · ${left}`, `Set your traps · ${left}`);
     } else if (w.phase === 'done') {
-      this.banner.textContent = w.escaped === 0
-        ? L(`Ingen slapp unna!  ${score(w)} poeng`, `None escaped!  ${score(w)} points`)
-        : L(`${w.escaped} slapp unna · ${score(w)} poeng · R for ny runde`, `${w.escaped} escaped · ${score(w)} points · R to play again`);
+      const clever = w.squirrels.filter((q) => q.state === 'dead' && q.worth >= RULES.cleverPoints).length;
+      this.banner.textContent = L(`${score(w)} poeng · ${clever} kloke drap · ${w.escaped} slapp unna · R for ny runde`,
+        `${score(w)} points · ${clever} clever kills · ${w.escaped} escaped · R to play again`);
     } else {
       const wave = Math.ceil(w.spawned / RULES.perWave);
       if (betweenWaves(w) && w.spawned > 0) {

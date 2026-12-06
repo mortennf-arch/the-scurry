@@ -1,6 +1,6 @@
 # Architecture
 
-Version 0.4 – 05.12.2026. Living document in English; update it when the structure changes.
+Version 0.5 – 06.12.2026. Living document in English; update it when the structure changes.
 
 ## Stack
 - **three.js (0.170) + TypeScript**, bundled with Vite into one self-contained `dist/index.html` (single-file build).
@@ -62,6 +62,16 @@ Version 0.4 – 05.12.2026. Living document in English; update it when the struc
 
 ## Sandbox (B-014)
 `#sandbox` in the address makes the view call `createWorld(seed, players, true)`: `World.sandbox` is set (only when on, so normal worlds hash as before), `roundTotal` is Infinity and the trap and dig budgets are not spent. The tape records `sandbox: true`. The HUD hashes the world only every 30 steps and caches the gear count, since a long sandbox world grows.
+
+## Talent tree and points (B-017)
+- `src/data/branches.ts`: four branches, each with the traps/tools it brings (`base`) and `tiers[t] = [A, B]` nodes. A node either `gives` a trap/tool or is a rule id the sim checks with `hasNode(w, id)`. `nodeNum = branch * 10 + tier * 2 + choice` is what `World.nodes` stores.
+- `World.branches = [primary, secondary]`; `Cmd.Pick` (cx branch, cy slot, cz first-tier choice) is only allowed in prep before anything is placed or dug; the prep timer runs from `World.prepAt` (both picked). `Cmd.Buy` (cx branch, cy tier, cz choice) is allowed between waves for `TIER_COST[tier]`; the secondary has `SECONDARY_TIERS` tiers. `ownsTool(w, id)` gates every trap and tool (`canPlace` takes the trap kind now). The sandbox owns every tool and toggles rule nodes for free.
+- Points: `kill` adds `cleverPoints` for a squirrel that `isClever` (knows anything, gear, Digger), else `naivePoints - naiveDrop * World.naive[slot]` (per cause, floor `naiveMin`); combos add `comboPoints` (tapering the same way for naive kills). `Squirrel.worth` keeps it for the view. `score(w) = w.points`.
+- Combo witnesses also learn the trap that moved the victim (`learn` with `touchKind`'s `know`).
+- New trap effects (`traps.ts`): `killWide`, `bounce`, `ramp`, `bowl` (trigger `columnAll`, all layers), and animals with trigger `none` run in `animalsAct` every step: `hunt` (Owl), `nest` (Wasp nest → `World.swarms`, also set off by a landing Rock in `moveStones`), `prowl` (Cat, moves with `Trap.x/dir/rest`). `rail` traps (Saw) move in `moveTraps`; `trapUnder`/`trapAt` use their current position. Animal kills (`beast`) teach no trick but witnesses remember the place.
+- Rules: `World.oil` (Greasy Snap: no hop, no stopping at edges, double speed), `World.chute` (Dig Through: a fall drifts to the layer in front), `World.whistle*` (animals pick the squirrel nearest the point).
+- Packed input: 4 more command bits at bit 18 (`simInput.ts`), so commands 0–7 pack as before.
+- View: `src/view/TalentPanel.ts` (picker and tree, plain DOM; buttons only queue packed commands, rebuilt only when the tree changes). Tools are trap ids or `dig`/`wall`/`rock`/`whistle`, listed from `ownsTool`.
 
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it (with Dig, the box itself), a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).

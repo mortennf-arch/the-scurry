@@ -19,7 +19,7 @@ export interface ActionState {
   pointerY: number;  // -1 (bottom) .. 1 (top)
   use: boolean;      // edge-triggered: use the selected tool at the pointer
   stone: boolean;    // edge-triggered: drop a stone at the pointer, whatever tool is selected
-  tool: number;      // edge-triggered: 1..6 picks a tool, 0 = no pick
+  tool: number;      // edge-triggered: 1..9 picks a tool, 0 = no pick
   toolCycle: number; // edge-triggered: -1 / 1 steps through the tools
   layerStep: number; // edge-triggered: -1 (towards the front) / 1 (towards the back) steps the aimed layer
   orbitX: number;    // camera turn since the last poll (pixels of drag), presentation only

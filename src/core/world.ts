@@ -1,6 +1,7 @@
 import { LEVEL1 } from '../data/level1';
 import { MATERIALS } from '../data/materials';
 import { TRAPS } from '../data/traps';
+import { BRANCHES, SECONDARY_TIERS, TIER_COST, nodeNum, nodeOf } from '../data/branches';
 import { GEAR } from '../data/gear';
 import { reactions, type Tag } from '../data/tags';
 import { SIM_DT } from '../config';
@@ -62,13 +63,37 @@ export const RULES = {
   fanRest: 120,          // steps after a gust before a fan catches the same squirrel walking again (no ping-pong between two fans)
   fanLiftFar: 130,       // percent of fanLift for squirrels the wind takes far (light ones): high enough for two layers
   driftShow: 12,         // steps the view takes to show a squirrel drifting to another layer
+  // B-017: talent points. A squirrel that knows something (a trap, falls, gear) is worth cleverPoints;
+  // a clueless one is worth naivePoints, less naiveDrop for every clueless one the same cause killed
+  // before, down to naiveMin. So one kill zone pays less and less, and letting the flock learn pays.
+  cleverPoints: 300,
+  naivePoints: 100,
+  naiveDrop: 25,
+  naiveMin: 25,
+  comboPoints: 150,
+  popUpReload: 3 * 60,   // Pop-up spikes: steps before the pit can catch the next hopper
+  bounceUp: 620,         // Trampoline: upward speed (higher than this from flat ground would kill)
+  bounceCells: 3,        // ...and it lands this many cells ahead
+  rampUp: 260,           // Ramp: a low, fast throw
+  rampSide: 300,
+  bowlUp: 420,           // Bowling Ball: how hard it knocks them up and forward
+  bowlSide: 160,
+  sawSpeed: 80,          // Saw on a rail, sim units per second
+  aimCells: 6,           // Aimed Seesaw: how far ahead it looks for a trap to throw them at
+  swarmLife: 8 * 60,     // Wasp nest: how long a swarm chases
+  swarmSpeed: 95,
+  swarmStings: 3,        // ...and goes home after this many stings
+  catSpeed: 45,
+  catNap: 3 * 60,        // a Cat sleeps at least this long after a kill...
+  catNapVar: 4 * 60,     // ...plus up to this much more
+  whistleTime: 5 * 60,
 } as const;
 
 /** How many layers deep every level is. */
 export const LAYERS = 3;
 
 /** Index into TRAPS (src/data/traps.ts). */
-export const TrapKind = { Spikes: 0, Snap: 1, Seesaw: 2, Fan: 3 } as const;
+export const TrapKind = { Spikes: 0, Snap: 1, Seesaw: 2, Fan: 3, Saw: 4, Log: 5, Trampoline: 6, Bowling: 7, Ramp: 8, Owl: 9, Wasps: 10, Cat: 11 } as const;
 export type TrapKind = (typeof TrapKind)[keyof typeof TrapKind];
 
 /** How a squirrel died: a trap's kind (index into TRAPS), or one of these. */
@@ -77,9 +102,10 @@ export type Cause = (typeof Cause)[keyof typeof Cause];
 
 /**
  * What a squirrel (and the flock) can know, one entry each in Squirrel.knows and World.memory: the
- * three deadly trap kinds (TrapDef.know), then falls (B-010).
+ * three deadly trap kinds (TrapDef.know), then falls (B-010), then Saw, Falling Log, Trampoline and
+ * Ramp (B-017).
  */
-export const KNOW_KINDS = 4;
+export const KNOW_KINDS = 8;
 export const KNOW_FALL = 3;
 
 /** The knowledge a death of this cause teaches its witnesses (index into knows), or -1. */
@@ -153,9 +179,17 @@ export interface Squirrel {
    * If it dies of that in a combo, witnesses remember this place too, not only where it died (B-013).
    */
   touchPlace: number;
+  /** B-017: talent points its death gave (0 while alive); the view shows them where it died. */
+  worth: number;
 }
 
-export interface Trap { id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number }
+export interface Trap {
+  id: number; kind: TrapKind; cx: number; cy: number; cz: number; reload: number; firedStep: number;
+  /** B-017: step it was placed; where it is now (a Saw on its rail, a Cat on the prowl; an Owl: where it last struck), which way it goes, and steps of rest (a Cat's nap). */
+  placed: number; x: number; y: number; dir: number; rest: number;
+}
+/** A Wasp nest's swarm (B-017): flies straight at the nearest squirrel and stings. */
+export interface Swarm { id: number; x: number; y: number; z: number; life: number; kind: number; stings: number }
 export interface Stone { id: number; x: number; y: number; z: number; vy: number; resting: number }
 
 export type Phase = 'prep' | 'run' | 'done';
@@ -199,6 +233,19 @@ export interface World {
   /** Ids of the dead whose death an escapee has reported home (B-012); the flock makes gear from these. */
   reported: number[];
   kills: number; combos: number; escaped: number;
+  /** B-017 talent tree: the branches picked, [primary, secondary] (index into BRANCHES, -1 = not yet), and the nodes taken (nodeNum). */
+  branches: number[]; nodes: number[];
+  /** Step the preparation time began: once both branches are picked (-1 = not yet). */
+  prepAt: number;
+  /** Talent points earned in the round, and spent on nodes. */
+  points: number; spent: number;
+  /** Clueless squirrels killed so far per cause (pointSlot): each one more is worth less. */
+  naive: number[];
+  /** Per (layer, column): oil on the ground (Greasy Snap), a chute to the next layer (Dig Through). */
+  oil: number[]; chute: number[];
+  swarms: Swarm[];
+  /** The Whistle: the animals go for the squirrel nearest this point until whistleUntil (-1 = off). */
+  whistleX: number; whistleY: number; whistleZ: number; whistleUntil: number;
   /**
    * Sandbox for testing (B-014): waves without end, no limit on traps or digging. Only present when
    * on, so worlds and hashes of normal rounds are unchanged.
@@ -228,8 +275,16 @@ export function createWorld(seed: number, _players: number, sandbox = false): Wo
     step: 0, rng: seed | 0, phase: 'prep', runStep: 0, waveStart: 0, waveAt: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), known: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
+    branches: [-1, -1], nodes: [], prepAt: -1, points: 0, spent: 0, naive: new Array(TRAPS.length + 3).fill(0),
+    oil: new Array(layers * cols).fill(0), chute: new Array(layers * cols).fill(0), swarms: [],
+    whistleX: 0, whistleY: 0, whistleZ: 0, whistleUntil: -1,
   };
-  if (sandbox) w.sandbox = true;
+  if (sandbox) {
+    // Everything that gives a trap or tool is there from the start; rules are switched on and off for free.
+    w.sandbox = true;
+    w.prepAt = 0;
+    BRANCHES.forEach((b, i) => b.tiers.forEach((tier, t) => tier.forEach((n, c) => { if (n.gives) w.nodes.push(nodeNum(i, t, c)); })));
+  }
   return w;
 }
 
@@ -273,8 +328,19 @@ export function diggable(w: World, cx: number, cy: number, cz: number): boolean 
  */
 export function canDig(w: World, cx: number, cy: number, cz: number): boolean {
   if (w.phase === 'done' || (w.digsLeft <= 0 && !w.sandbox) || !diggable(w, cx, cy, cz)) return false;
+  if (!ownsTool(w, 'dig') || (w.phase === 'prep' && w.prepAt < 0)) return false;
   if (w.goals.some((g) => g.cx === cx && g.cy === cy - 1 && g.cz === cz)) return false;
   return !w.traps.some((t) => t.cx === cx && t.cy === cy - 1 && t.cz === cz);
+}
+
+/** Can the player build a Wall (B-017) in this cell? Air, digs left, no trap, goal, spawn or squirrel in it. */
+export function canBuild(w: World, cx: number, cy: number, cz: number): boolean {
+  if (w.phase === 'done' || (w.digsLeft <= 0 && !w.sandbox) || !ownsTool(w, 'wall')) return false;
+  if (cx < 0 || cx >= w.cols || cy < 1 || cy >= w.rows || cz < 0 || cz >= w.layers || cellSolid(w, cx, cy, cz)) return false;
+  if (cellAt(w, cx, cy, cz) === Cell.Crossing || w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === cz)) return false;
+  if (cz === w.spawn.z && Math.abs(cx * C + C / 2 - w.spawn.x) < C * 1.5) return false;
+  if (w.traps.some((t) => t.cx === cx && t.cy === cy && t.cz === cz)) return false;
+  return !w.squirrels.some((s) => s.state !== 'dead' && s.state !== 'safe' && s.z === cz && Math.floor(s.x / C) === cx && Math.floor((s.y - 1) / C) === cy);
 }
 
 /** A cell a squirrel can stand in: not solid, ground under it. Traps go here; the view aims at these. */
@@ -283,10 +349,15 @@ export function standable(w: World, cx: number, cy: number, cz: number): boolean
   return !cellSolid(w, cx, cy, cz) && cellSolid(w, cx, cy + 1, cz);
 }
 
-/** Can a trap go in this cell? Standable, not on a goal or by the spawn, no trap there, budget left. */
-export function canPlace(w: World, cx: number, cy: number, cz: number): boolean {
+/**
+ * Can a trap of this kind go in this cell? The player has it (B-017), standable, not on a goal or
+ * by the spawn, no trap there, budget left. A Saw needs flat ground for its whole rail.
+ */
+export function canPlace(w: World, cx: number, cy: number, cz: number, kind = 0): boolean {
   if (w.phase === 'done' || (w.budget <= 0 && !w.sandbox)) return false;
-  if (!standable(w, cx, cy, cz)) return false;
+  if (w.phase === 'prep' && w.prepAt < 0) return false;
+  if (!TRAPS[kind] || !ownsTool(w, TRAPS[kind].id)) return false;
+  for (let i = 0; i <= (TRAPS[kind].rail ?? 0); i++) if (!standable(w, cx + i, cy, cz)) return false;
   if (w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === cz)) return false;
   if (cz === w.spawn.z && Math.abs(cx * C + C / 2 - w.spawn.x) < C) return false;
   return !w.traps.some((t) => t.cx === cx && t.cy === cy && t.cz === cz);
@@ -296,10 +367,76 @@ export function canDropStone(w: World): boolean {
   return w.phase === 'run' && w.step >= w.stoneReady;
 }
 
+// ---------- talent tree (B-017) ----------
+
+/** Has the player taken the node with this id? */
+export function hasNode(w: World, id: string): boolean {
+  return w.nodes.some((n) => nodeOf(n)?.id === id);
+}
+
+/** Can the player use this trap or tool (a trap id, 'dig', 'wall', 'whistle')? From a picked branch's base, or a node taken. */
+export function ownsTool(w: World, id: string): boolean {
+  if (w.sandbox) return true;
+  if (w.branches.some((b) => b >= 0 && BRANCHES[b].base.includes(id))) return true;
+  return w.nodes.some((n) => nodeOf(n)?.gives === id);
+}
+
+/** Talent points the player can spend now. */
+export function pointsLeft(w: World): number {
+  return w.points - w.spent;
+}
+
+/** Can the player pick this branch for this slot (0 primary, 1 secondary) now? Only before anything is placed or dug. */
+export function canPick(w: World, branch: number, slot: number): boolean {
+  if (w.sandbox || w.phase !== 'prep' || slot < 0 || slot > 1 || !BRANCHES[branch]) return false;
+  if (w.traps.length > 0 || w.digsLeft !== RULES.digBudget) return false;
+  if (slot === 0 && !BRANCHES[branch].primary) return false;
+  return w.branches[1 - slot] !== branch;
+}
+
+/** How many tiers this branch has for the player: all for the primary, SECONDARY_TIERS for the secondary, 0 if not picked. */
+export function tiersOf(w: World, branch: number): number {
+  if (w.sandbox) return BRANCHES[branch].tiers.length;
+  if (w.branches[0] === branch) return BRANCHES[branch].tiers.length;
+  if (w.branches[1] === branch) return Math.min(SECONDARY_TIERS, BRANCHES[branch].tiers.length);
+  return 0;
+}
+
+/** The node taken at this tier of this branch (0 or 1), or -1. */
+export function takenAt(w: World, branch: number, tier: number): number {
+  if (w.nodes.includes(nodeNum(branch, tier, 0))) return 0;
+  if (w.nodes.includes(nodeNum(branch, tier, 1))) return 1;
+  return -1;
+}
+
+/** Can the player buy this node now? Between waves, the tier before it taken, nothing taken at this tier, points enough. */
+export function canBuy(w: World, branch: number, tier: number, choice: number): boolean {
+  if (!BRANCHES[branch] || tier < 1 || tier >= tiersOf(w, branch) || choice < 0 || choice > 1) return false;
+  if (w.sandbox) return true; // the sandbox switches nodes on and off for free
+  if (w.phase !== 'run' || !betweenWaves(w)) return false;
+  if (takenAt(w, branch, tier - 1) < 0 || takenAt(w, branch, tier) >= 0) return false;
+  return pointsLeft(w) >= TIER_COST[tier];
+}
+
+/** Cause of death -> its slot in World.naive. */
+function pointSlot(cause: number): number {
+  return cause < 100 ? cause : TRAPS.length + cause - 100;
+}
+
+/** Does this squirrel know anything: a trap, falls, the way to dig, or gear (even torn)? Then its death is a clever kill. */
+export function isClever(s: Squirrel): boolean {
+  return s.knows.some((k) => k > 0) || s.gear >= 0 || s.gearLost >= 0 || s.digger;
+}
+
 /** The trap whose cell a squirrel's feet are in, if any. */
 function trapUnder(w: World, s: Squirrel): Trap | undefined {
   const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
-  return w.traps.find((t) => t.cx === cx && t.cy === cy && t.cz === s.z);
+  return w.traps.find((t) => t.cy === cy && t.cz === s.z && (TRAPS[t.kind].rail ? Math.abs(s.x - t.x) < RULES.halfWidth + 8 : t.cx === cx));
+}
+
+/** The column a trap is in now (a Saw moves along its rail). */
+function trapCol(t: Trap): number {
+  return TRAPS[t.kind].rail ? Math.floor(t.x / C) : t.cx;
 }
 
 function kill(w: World, s: Squirrel, cause: number): void {
@@ -310,6 +447,16 @@ function kill(w: World, s: Squirrel, cause: number): void {
   s.combo = s.touchKind >= 0 && s.touchKind !== cause && w.step - s.touchStep <= RULES.comboWindow;
   w.kills++;
   if (s.combo) w.combos++;
+  // B-017: talent points. A clever squirrel is worth more; the same cause killing clueless ones pays less each time.
+  const slot = pointSlot(cause);
+  // A repeated combo on clueless squirrels tapers off the same way.
+  let p: number = RULES.cleverPoints + (s.combo ? RULES.comboPoints : 0);
+  if (!isClever(s)) {
+    const n = w.naive[slot]++;
+    p = Math.max(RULES.naiveMin, RULES.naivePoints - RULES.naiveDrop * n) + (s.combo ? Math.max(RULES.naiveMin, RULES.comboPoints - RULES.naiveDrop * n) : 0);
+  }
+  w.points += p;
+  s.worth = p;
   witness(w, s);
 }
 
@@ -328,8 +475,9 @@ function kill(w: World, s: Squirrel, cause: number): void {
  */
 function witness(w: World, victim: Squirrel): void {
   const kind = knowOf(victim.cause);
-  if (kind < 0) return;
-  const level = Math.min(RULES.maxLevel, victim.knows[kind] + 1);
+  // An animal's kill (B-017) teaches no trick, but the witnesses remember the place and report it.
+  const beast = victim.cause >= 0 && victim.cause < TRAPS.length && TRAPS[victim.cause].beast === true;
+  if (kind < 0 && !beast) return;
   const r = RULES.witnessRange;
   // A fall is seen where it started (at the edge), not at the bottom of the hole.
   const vy = kind === KNOW_FALL ? victim.peakY : victim.y;
@@ -346,6 +494,17 @@ function witness(w: World, victim: Squirrel): void {
     if (start >= 0 && !o.seen.includes(start) && o.seen.length < RULES.seenMax) o.seen.push(start);
     if (o.saw.length < RULES.sawMax) o.saw.push(victim.id);
   }
+  learn(w, victim, kind, vy);
+  // B-017: in a combo they also learn the trap that sent it there, if it can be learned (an Aimed
+  // Seesaw throwing them into a pit gets hopped too), so no combo works the same way for ever.
+  if (victim.combo && victim.touchKind >= 0 && TRAPS[victim.touchKind].know >= 0) learn(w, victim, TRAPS[victim.touchKind].know, vy);
+}
+
+/** Witnesses of a death learn this kind one level deeper than the victim knew it. */
+function learn(w: World, victim: Squirrel, kind: number, vy: number): void {
+  if (kind < 0) return;
+  const r = RULES.witnessRange;
+  const level = Math.min(RULES.maxLevel, victim.knows[kind] + 1);
   for (const o of w.squirrels) {
     if (o.state === 'dead' || o.state === 'safe' || o.knows[kind] >= level) continue;
     if (kind === KNOW_FALL && o.state === 'air') continue; // already falling: too late to learn that one
@@ -355,7 +514,7 @@ function witness(w: World, victim: Squirrel): void {
 }
 
 function trapAt(w: World, cx: number, cy: number, cz: number): Trap | undefined {
-  return w.traps.find((t) => t.cx === cx && t.cy === cy && t.cz === cz);
+  return w.traps.find((t) => trapCol(t) === cx && t.cy === cy && t.cz === cz);
 }
 
 /**
@@ -393,13 +552,23 @@ function tryHop(w: World, s: Squirrel): boolean {
 
 function applyCommand(w: World, packed: number): void {
   const { cmd, cx, cy, cz } = unpack(packed);
-  if (cmd === Cmd.Release && w.phase === 'prep') { w.phase = 'run'; return; }
+  if (cmd === Cmd.Pick && canPick(w, cx, cy)) { pick(w, cx, cy, cz); return; }
+  if (cmd === Cmd.Buy && canBuy(w, cx, cy, cz)) { buy(w, cx, cy, cz); return; }
+  if (cmd === Cmd.Release && w.phase === 'prep' && w.prepAt >= 0) { w.phase = 'run'; return; }
   // During the round, space sends the next wave now instead of waiting (B-015).
   if (cmd === Cmd.Release && w.phase === 'run' && betweenWaves(w)) { w.waveAt = w.runStep; return; }
   const kind = TRAPS.findIndex((d) => d.cmd === cmd);
-  if (kind >= 0 && canPlace(w, cx, cy, cz)) {
-    w.traps.push({ id: w.nextId++, kind: kind as TrapKind, cx, cy, cz, reload: 0, firedStep: -1 });
+  if (kind >= 0 && canPlace(w, cx, cy, cz, kind)) {
+    w.traps.push({ id: w.nextId++, kind: kind as TrapKind, cx, cy, cz, reload: 0, firedStep: -1, placed: w.step, x: cx * C + C / 2, y: (cy + 1) * C, dir: 1, rest: 0 });
     if (!w.sandbox) w.budget--;
+  }
+  if (cmd === Cmd.Build && canBuild(w, cx, cy, cz)) {
+    setCell(w, cx, cy, cz, Cell.Dirt);
+    if (!w.sandbox) w.digsLeft--;
+  }
+  if (cmd === Cmd.Whistle && w.phase === 'run' && ownsTool(w, 'whistle')) {
+    w.whistleX = cx * C + C / 2; w.whistleY = (cy + 1) * C; w.whistleZ = cz;
+    w.whistleUntil = w.step + RULES.whistleTime;
   }
   if (cmd === Cmd.DropStone && canDropStone(w) && cx < w.cols && cz < w.layers) {
     w.stones.push({ id: w.nextId++, x: cx * C + C / 2, y: -RULES.stoneRadius, z: cz, vy: 0, resting: 0 });
@@ -408,7 +577,27 @@ function applyCommand(w: World, packed: number): void {
   if (cmd === Cmd.Dig && canDig(w, cx, cy, cz)) {
     setCell(w, cx, cy, cz, Cell.Air);
     if (!w.sandbox) w.digsLeft--;
+    // B-017 Roadworks: Deep Dig takes the cell below too; Dig Through makes the hole a chute to the next layer.
+    if (hasNode(w, 'deepDig') && cy + 1 < w.rows && diggable(w, cx, cy + 1, cz)) setCell(w, cx, cy + 1, cz, Cell.Air);
+    if (hasNode(w, 'digThrough')) w.chute[cz * w.cols + cx] = 1;
   }
+}
+
+/** Picks a branch for a slot, with its first-tier node; a branch picked before in that slot is dropped. */
+function pick(w: World, branch: number, slot: number, choice: number): void {
+  const old = w.branches[slot];
+  if (old >= 0) w.nodes = w.nodes.filter((n) => Math.floor(n / 10) !== old);
+  w.branches[slot] = branch;
+  w.nodes.push(nodeNum(branch, 0, choice & 1));
+  if (w.prepAt < 0 && w.branches[0] >= 0 && w.branches[1] >= 0) w.prepAt = w.step;
+}
+
+/** Takes a node for its tier's price. In the sandbox it switches the node on or off for free. */
+function buy(w: World, branch: number, tier: number, choice: number): void {
+  const n = nodeNum(branch, tier, choice);
+  if (w.sandbox) { w.nodes = w.nodes.includes(n) ? w.nodes.filter((x) => x !== n) : [...w.nodes, n]; return; }
+  w.nodes.push(n);
+  w.spent += TIER_COST[tier];
 }
 
 /** All of the current wave is out, and more waves are to come. */
@@ -439,7 +628,7 @@ function spawnSquirrels(w: World): void {
     id: w.nextId++, wave, x: w.spawn.x, y: w.spawn.y, z: w.spawn.z, vx: 0, vy: 0, dir: 1, state: 'air', peakY: w.spawn.y,
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
     crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
-    trail: [], saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1,
+    trail: [], saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1, worth: 0,
   });
   w.spawned++;
 }
@@ -464,6 +653,9 @@ function glider(s: Squirrel): boolean {
   return s.gear >= 0 && GEAR[s.gear].glide > 0;
 }
 
+/** Traps whose throw gets the kill when the fall kills (not a combo). */
+const THROWS = ['fling', 'bounce', 'ramp'];
+
 function land(w: World, s: Squirrel): void {
   s.y = Math.floor(s.y / C) * C;
   s.vx = 0; s.vy = 0;
@@ -473,7 +665,7 @@ function land(w: World, s: Squirrel): void {
   s.blown = false;
   if (s.y - s.peakY > RULES.deadlyFall) {
     // A deadly fall right after a seesaw throw is the seesaw's kill, not a combo.
-    const thrown = s.touchKind >= 0 && TRAPS[s.touchKind].effect === 'fling' && w.step - s.touchStep <= RULES.comboWindow;
+    const thrown = s.touchKind >= 0 && THROWS.includes(TRAPS[s.touchKind].effect) && w.step - s.touchStep <= RULES.comboWindow;
     kill(w, s, thrown ? s.touchKind : Cause.Fall);
     return;
   }
@@ -514,11 +706,13 @@ function moveSquirrel(w: World, s: Squirrel): void {
   if (s.state === 'walk') {
     if (!solidAt(w, s.x, s.y + 1, s.z)) { s.state = 'air'; s.peakY = s.y; return; }
     if (tryCross(w, s)) return;
-    if (tryHop(w, s)) return;
+    // B-017 Greasy Snap: on oil it slides, twice as fast, and can neither hop nor stop at an edge.
+    const oily = w.oil[s.z * w.cols + Math.floor(s.x / C)] > 0;
+    if (!oily && tryHop(w, s)) return;
     const ahead = s.x + s.dir * (hw + 1);
     if (Math.floor(ahead / C) < 0 || Math.floor(ahead / C) >= w.cols) { s.dir = s.dir === 1 ? -1 : 1; return; }
     // A squirrel with a parachute just jumps (B-012); it will glide down.
-    if (!glider(s) && atDeadlyEdge(w, s, ahead)) {
+    if (!glider(s) && !oily && atDeadlyEdge(w, s, ahead)) {
       const cx = Math.floor(s.x / C), cy = Math.floor(s.y / C);
       if (s.digger && diggable(w, cx, cy, s.z)) { s.state = 'dig'; s.digT = 0; return; }
       // A Digger at work here: wait for the stairs rather than climb down the wall it is digging away.
@@ -531,7 +725,7 @@ function moveSquirrel(w: World, s: Squirrel): void {
       }
     }
     if (solidAt(w, ahead, s.y - 1, s.z)) { s.state = 'climb'; return; }
-    s.x += s.dir * RULES.walkSpeed * SIM_DT;
+    s.x += s.dir * RULES.walkSpeed * SIM_DT * (oily ? 2 : 1);
   } else if (s.state === 'descend') {
     // Climbing down slowly. If the wall it holds is dug away, it falls from where it is.
     if (!solidAt(w, s.x - s.dir * (hw + 2), s.y + 1, s.z)) { s.state = 'air'; s.peakY = s.y; return; }
@@ -566,6 +760,8 @@ function moveSquirrel(w: World, s: Squirrel): void {
       if (!s.glide) { s.glide = true; if (GEAR[s.gear].steer) s.driftTo = steerLayer(w, s); }
       s.vy = GEAR[s.gear].glide;
     }
+    // B-017 Dig Through: falling down a dug chute, it drops into the layer in front (from the front layer: behind).
+    if (s.driftTo < 0 && s.vy > 0 && s.y - s.peakY > C / 2 && w.chute[s.z * w.cols + Math.floor(s.x / C)] > 0) s.driftTo = s.z > 0 ? s.z - 1 : s.z + 1;
     drift(w, s);
     const nx = s.x + s.vx * SIM_DT;
     if (solidAt(w, nx + Math.sign(s.vx) * hw, s.y - 1, s.z)) s.vx = 0; else s.x = nx;
@@ -627,7 +823,7 @@ function columnTraps(w: World, s: Squirrel): void {
     if (d.trigger !== 'column' || t.cx !== cx || t.cz !== s.z || row > t.cy) continue;
     if (s.state === 'walk' ? row !== t.cy : row < t.cy - d.reach) continue;
     if (reactions(d.tags, gearTags(s)).includes('tear')) { s.gear = -1; s.gearLost = w.step; s.glide = false; }
-    const far = reactions(d.tags, gearTags(s)).includes('far');
+    const far = reactions(d.tags, gearTags(s)).includes('far') || hasNode(w, 'strongFan');
     // Blow towards the back; the back layer blows forward, since there is nothing behind it.
     const dz = t.cz < w.layers - 1 ? 1 : -1;
     s.driftTo = Math.max(0, Math.min(w.layers - 1, t.cz + dz * (far ? 2 : 1)));
@@ -662,27 +858,197 @@ function atDeadlyEdge(w: World, s: Squirrel, ahead: number): boolean {
  */
 function trapsAct(w: World, s: Squirrel): void {
   if (s.state === 'dead' || s.state === 'safe' || s.state === 'climb' || s.state === 'descend') return;
+  if (popUp(w, s)) return;
   const t = trapUnder(w, s);
   if (!t || s.hop.includes(t.id)) return;
   const d = TRAPS[t.kind];
-  if (d.trigger === 'column' || (d.reload > 0 && t.reload > 0)) return;
+  if (d.trigger === 'column' || d.trigger === 'columnAll' || d.trigger === 'none' || (d.reload > 0 && t.reload > 0)) return;
   if (d.trigger === 'step' && s.state !== 'walk') return;
-  if (d.effect === 'kill') {
-    kill(w, s, t.kind);
-  } else if (d.effect === 'killCell') {
-    // The jaws shut on everything in the cell.
-    for (const o of w.squirrels) if ((o.state === 'walk' || o.state === 'air') && !o.hop.includes(t.id) && trapUnder(w, o) === t) kill(w, o, t.kind);
-  } else if (d.effect === 'fling') {
+  const throwIt = (up: number, side: number) => {
     s.state = 'air';
-    s.vy = -(RULES.flingUp + nextRandom(w) * RULES.flingUpVar);
-    s.vx = s.dir * (RULES.flingSide + nextRandom(w) * RULES.flingSideVar);
+    s.vy = -up;
+    s.vx = side;
     s.peakY = s.y;
     s.touchKind = t.kind;
     s.touchStep = w.step;
     s.touchPlace = t.cz * w.cols + t.cx;
+  };
+  if (d.effect === 'kill') {
+    kill(w, s, t.kind);
+  } else if (d.effect === 'killCell' || d.effect === 'killWide') {
+    // The jaws shut on everything in the cell; a falling log takes the cells on both sides too.
+    const wide = d.effect === 'killWide' ? 1 : 0;
+    for (const o of w.squirrels) {
+      if ((o.state !== 'walk' && o.state !== 'air') || o.hop.includes(t.id) || o.z !== t.cz || Math.floor((o.y - 1) / C) !== t.cy) continue;
+      if (Math.abs(Math.floor(o.x / C) - t.cx) <= wide) kill(w, o, t.kind);
+    }
+    // B-017 Greasy Snap: the snap leaves oil on its cell and the ones beside it.
+    if (d.id === 'snap' && hasNode(w, 'greasy')) for (let c = Math.max(0, t.cx - 1); c <= Math.min(w.cols - 1, t.cx + 1); c++) w.oil[t.cz * w.cols + c] = 1;
+  } else if (d.effect === 'fling') {
+    const up = RULES.flingUp + nextRandom(w) * RULES.flingUpVar;
+    let side = s.dir * (RULES.flingSide + nextRandom(w) * RULES.flingSideVar);
+    // B-017 Aimed Seesaw: it throws them at the nearest trap ahead instead.
+    if (hasNode(w, 'aimSeesaw')) {
+      for (let k = 1; k <= RULES.aimCells; k++) {
+        const target = w.traps.find((o) => o !== t && o.cz === t.cz && o.cx === t.cx + s.dir * k && TRAPS[o.kind].trigger !== 'none');
+        if (target) { side = (target.cx * C + C / 2 - s.x) / ((2 * up) / RULES.gravity); break; }
+      }
+    }
+    throwIt(up, side);
+  } else if (d.effect === 'bounce') {
+    throwIt(RULES.bounceUp, (s.dir * RULES.bounceCells * C) / ((2 * RULES.bounceUp) / RULES.gravity));
+  } else if (d.effect === 'ramp') {
+    throwIt(RULES.rampUp, s.dir * RULES.rampSide);
   }
   if (d.reload > 0) t.reload = d.reload;
   t.firedStep = w.step;
+}
+
+/**
+ * B-017 Pop-up spikes: a Spike pit catches a squirrel hopping over it (it knew the pit), then needs
+ * popUpReload to set again. Returns true if it killed.
+ */
+function popUp(w: World, s: Squirrel): boolean {
+  if (s.state !== 'air' || s.hop.length === 0 || !hasNode(w, 'popUp')) return false;
+  const cx = Math.floor(s.x / C);
+  for (const id of s.hop) {
+    const p = w.traps.find((o) => o.id === id);
+    if (!p || p.kind !== TrapKind.Spikes || p.cx !== cx || p.cz !== s.z || p.reload > 0) continue;
+    p.reload = RULES.popUpReload;
+    p.firedStep = w.step;
+    kill(w, s, p.kind);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * B-017 Bowling Ball: a squirrel walking into its column, in any layer, sets it rolling into the
+ * screen. It knocks everyone in that column up and forward, and one layer back (the back layer:
+ * only forward). It kills nothing itself; what it knocks them into does.
+ */
+function bowl(w: World, s: Squirrel): void {
+  if (s.state !== 'walk') return;
+  const cx = Math.floor(s.x / C);
+  const t = w.traps.find((o) => TRAPS[o.kind].trigger === 'columnAll' && o.cx === cx && o.reload === 0);
+  if (!t) return;
+  t.reload = TRAPS[t.kind].reload;
+  t.firedStep = w.step;
+  for (const o of w.squirrels) {
+    if ((o.state !== 'walk' && o.state !== 'air') || Math.floor(o.x / C) !== cx) continue;
+    o.state = 'air';
+    o.vy = -RULES.bowlUp;
+    o.vx = o.dir * RULES.bowlSide;
+    o.peakY = Math.min(o.peakY, o.y);
+    o.hop = [];
+    if (o.z < w.layers - 1) o.driftTo = o.z + 1;
+    o.touchKind = t.kind;
+    o.touchStep = w.step;
+    o.touchPlace = t.cz * w.cols + t.cx;
+  }
+}
+
+/** The living squirrels an animal can go for. */
+function prey(w: World): Squirrel[] {
+  return w.squirrels.filter((s) => s.state !== 'dead' && s.state !== 'safe' && s.state !== 'cross');
+}
+
+/** With the Whistle blowing, the one nearest the whistle among these; else -1. */
+function whistled(w: World, list: Squirrel[]): number {
+  if (w.whistleUntil < w.step || list.length === 0) return -1;
+  let best = -1, bestD = Infinity;
+  list.forEach((s, i) => {
+    const dx = s.x - w.whistleX, dy = s.y - w.whistleY, dz = (s.z - w.whistleZ) * RULES.layerReach;
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+/** Lets a Wasp nest's swarm out (B-017), if the nest is ready. */
+function releaseSwarm(w: World, t: Trap): void {
+  if (t.reload > 0) return;
+  t.reload = TRAPS[t.kind].reload;
+  t.firedStep = w.step;
+  w.swarms.push({ id: w.nextId++, x: t.cx * C + C / 2, y: (t.cy + 1) * C - C / 2, z: t.cz, life: RULES.swarmLife, kind: t.kind, stings: 0 });
+}
+
+/**
+ * B-017 Wildlife: animals act by themselves every step. An Owl takes one squirrel within reach
+ * (one it picks itself, or the whistled one), then rests. A Wasp nest lets out its swarm when a
+ * squirrel steps on it (a Rock does it too, see moveStones); the swarm flies at the nearest one.
+ * A Cat prowls its floor, turns at walls and edges, and naps after each kill.
+ */
+function animalsAct(w: World): void {
+  for (const t of w.traps) {
+    const d = TRAPS[t.kind];
+    if (d.effect === 'hunt' && t.reload === 0) {
+      const tx = t.cx * C + C / 2, ty = (t.cy + 1) * C, reach = d.reach * C;
+      const near = prey(w).filter((s) => Math.abs(s.z - t.cz) <= 1 && Math.abs(s.x - tx) <= reach && Math.abs(s.y - ty) <= reach);
+      if (near.length === 0) continue;
+      let i = whistled(w, near);
+      if (i < 0) i = Math.min(near.length - 1, Math.floor(nextRandom(w) * near.length));
+      t.x = near[i].x; t.y = near[i].y;
+      t.reload = d.reload;
+      t.firedStep = w.step;
+      kill(w, near[i], t.kind);
+    } else if (d.effect === 'nest') {
+      if (t.reload === 0 && w.squirrels.some((s) => s.state === 'walk' && s.z === t.cz && Math.floor(s.x / C) === t.cx && Math.floor((s.y - 1) / C) === t.cy)) releaseSwarm(w, t);
+    } else if (d.effect === 'prowl') {
+      if (t.rest > 0) { t.rest--; continue; }
+      if (w.whistleUntil >= w.step && w.whistleZ === t.cz && Math.abs(w.whistleX - t.x) > C / 2) t.dir = w.whistleX > t.x ? 1 : -1;
+      else if (w.step % 120 === 0 && nextRandom(w) < 0.25) t.dir = -t.dir; // a cat does what it likes
+      const nx = t.x + t.dir * RULES.catSpeed * SIM_DT;
+      const col = Math.floor((nx + t.dir * 10) / C);
+      if (col < 0 || col >= w.cols || cellSolid(w, col, t.cy, t.cz) || !cellSolid(w, col, t.cy + 1, t.cz)) t.dir = -t.dir;
+      else t.x = nx;
+      const victim = w.squirrels.find((s) => (s.state === 'walk' || s.state === 'climb' || s.state === 'descend') && s.z === t.cz && Math.abs(s.x - t.x) < 20 && Math.floor((s.y - 1) / C) === t.cy);
+      if (victim) {
+        t.rest = RULES.catNap + Math.floor(nextRandom(w) * RULES.catNapVar);
+        t.firedStep = w.step;
+        kill(w, victim, t.kind);
+      }
+    }
+  }
+  // Swarms fly straight at the nearest squirrel (or the whistled one), change layer when close, and sting.
+  for (const sw of w.swarms) {
+    sw.life--;
+    const list = prey(w).filter((s) => Math.abs(s.z - sw.z) <= 1);
+    if (list.length === 0) continue;
+    let i = whistled(w, list);
+    if (i < 0) {
+      let bestD = Infinity;
+      list.forEach((s, k) => {
+        const dx = s.x - sw.x, dy = s.y - sw.y, dz = (s.z - sw.z) * RULES.layerReach;
+        const dd = dx * dx + dy * dy + dz * dz;
+        if (dd < bestD) { bestD = dd; i = k; }
+      });
+    }
+    const target = list[i];
+    const dx = target.x - sw.x, dy = target.y - RULES.height / 2 - sw.y;
+    const dist = Math.max(1, Math.abs(dx) + Math.abs(dy));
+    const step = RULES.swarmSpeed * SIM_DT;
+    sw.x += (dx / dist) * Math.min(step, dist);
+    sw.y += (dy / dist) * Math.min(step, dist);
+    if (target.z !== sw.z && Math.abs(dx) < C) sw.z = target.z;
+    if (target.z === sw.z && Math.abs(dx) < 16 && Math.abs(dy) < 18) {
+      kill(w, target, sw.kind);
+      if (++sw.stings >= RULES.swarmStings) sw.life = 0;
+    }
+  }
+  w.swarms = w.swarms.filter((sw) => sw.life > 0);
+}
+
+/** A Saw on a rail runs back and forth over its cells (B-017). */
+function moveTraps(w: World): void {
+  for (const t of w.traps) {
+    const rail = TRAPS[t.kind].rail;
+    if (!rail) continue;
+    const span = rail * C, d = ((w.step - t.placed) * RULES.sawSpeed * SIM_DT) % (2 * span);
+    const nx = t.cx * C + C / 2 + (d <= span ? d : 2 * span - d);
+    t.dir = nx >= t.x ? 1 : -1;
+    t.x = nx;
+  }
 }
 
 function moveStones(w: World): void {
@@ -695,7 +1061,11 @@ function moveStones(w: World): void {
       if (s.state === 'dead' || s.state === 'safe' || s.z !== st.z) continue;
       if (Math.abs(s.x - st.x) < r + RULES.halfWidth && st.y + r > s.y - RULES.height && st.y - r < s.y) kill(w, s, Cause.Stone);
     }
-    if (solidAt(w, st.x, st.y + r, st.z)) { st.y = Math.floor((st.y + r) / C) * C - r; st.vy = 0; st.resting = 1; }
+    if (solidAt(w, st.x, st.y + r, st.z)) {
+      st.y = Math.floor((st.y + r) / C) * C - r; st.vy = 0; st.resting = 1;
+      // B-017: a Rock that lands on or next to a Wasp nest lets the swarm out.
+      for (const t of w.traps) if (TRAPS[t.kind].effect === 'nest' && t.cz === st.z && Math.abs(t.cx * C + C / 2 - st.x) < C * 1.5 && Math.abs((t.cy + 1) * C - (st.y + r)) < C * 1.5) releaseSwarm(w, t);
+    }
     else if (st.y > w.rows * C + 200) st.resting = RULES.stoneLife;
   }
   w.stones = w.stones.filter((st) => st.resting < RULES.stoneLife);
@@ -704,10 +1074,13 @@ function moveStones(w: World): void {
 export function stepWorld(world: World, inputs: number[]): void {
   const w = world;
   for (const input of inputs) applyCommand(w, input);
-  if (w.phase === 'prep' && w.step >= RULES.prepSteps) w.phase = 'run';
+  // The preparation time runs once both branches are picked (B-017).
+  if (w.phase === 'prep' && w.prepAt >= 0 && w.step - w.prepAt >= RULES.prepSteps) w.phase = 'run';
   if (w.phase !== 'prep') {
     spawnSquirrels(w);
     for (const t of w.traps) if (t.reload > 0) t.reload--;
+    moveTraps(w);
+    animalsAct(w);
     for (const s of w.squirrels) {
       if (s.state === 'dead' || s.state === 'safe') continue;
       moveSquirrel(w, s);
@@ -715,6 +1088,7 @@ export function stepWorld(world: World, inputs: number[]): void {
       if (s.trail[s.trail.length - 1] !== key && !s.trail.includes(key)) s.trail.push(key);
       trapsAct(w, s);
       columnTraps(w, s);
+      bowl(w, s);
       const cx = Math.floor(s.x / C), cy = Math.floor((s.y - 1) / C);
       if ((s.state === 'walk' || s.state === 'climb') && w.goals.some((g) => g.cx === cx && g.cy === cy && g.cz === s.z)) {
         s.state = 'safe';
@@ -732,7 +1106,11 @@ export function stepWorld(world: World, inputs: number[]): void {
   w.step++;
 }
 
-/** The round's score: every kill counts, combos count extra, and letting none escape is a big bonus. */
+/**
+ * The round's score: the talent points earned (B-017). Clever kills count most, combos count
+ * extra, and the same trap killing clueless squirrels pays less each time. Letting none escape is
+ * no longer a bonus by itself: letting some learn and then outsmarting them pays more.
+ */
 export function score(w: World): number {
-  return w.kills * 100 + w.combos * 150 + (w.phase === 'done' && w.escaped === 0 ? 1000 : 0);
+  return w.points;
 }
