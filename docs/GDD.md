@@ -18,9 +18,19 @@ Et «omvendt Lemmings», men ikke en Lemmings-kopi. Sidescroller som ser ut som 
 - **Lemmings**: flokk som går av seg selv mot et mål. Bare grunnmekanikken, ikke stil, navn eller baner.
 - Research (02.12): https://claude.ai/artifact/JLjSpXjEgNYV4Mseqbe1fu. Ingen funnet med en flokk som lærer i et fellespill; det er vår kjernetwist.
 
+## Visjon
+
+> **A clever villain against a scurry that learns.**
+
+Spilleren skal føle seg **lur**: hen outsmarter en flokk som hele tiden blir smartere. **Belønningen er skadefro moro**: slapstick, søl og kjedereaksjoner når trikset virker. (Morten 06.12.2026, etter GMTK-videoen «How To Think Like A Game Designer».)
+
+Visjonen er referansen for alle forslag og valg, sammen med pilarene. Vi bruker MDA: **mekanikk** (regler og tall i koden) → **dynamikk** (hva spilleren faktisk gjør) → **estetikk** (hva spilleren føler). En mekanikk som gjør spilleren lur eller gir skadefro moro, styrker visjonen. En som gjør spilleren effektiv men kjedet, straffet eller lei, svekker den, og den kuttes eller endres, selv om den er «gøy» alene.
+
+Kjent risiko: hvis det beste er å drepe hele bølgen med én dødssone, lærer flokken aldri noe, og spilleren slutter å være lur. Det må sjekkes mot visjonen før poeng og bølger låses.
+
 ## Designpilarer
 
-Alle beslutninger måles mot disse (Morten sa ja 02.12.2026).
+Alle beslutninger måles mot disse og visjonen over (Morten sa ja 02.12.2026).
 
 1. **Flokken husker.** Overlevende ekorn lærer flokken å unngå feller. Læringen er synlig og lesbar, og spilleren må finne nye triks. Nei til feller som alltid virker likt.
 2. **Kreative drap gir belønning.** Kombinasjoner, kjedereaksjoner og slapstick-søl gir mer enn ren effektivitet.

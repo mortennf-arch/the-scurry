@@ -2,6 +2,11 @@
 
 Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHITECTURE.md` before proposing anything. Follow the design pillars and earlier decisions unless we change them on purpose.
 
+## Vision (Morten 06.12.2026)
+**"A clever villain against a scurry that learns."** The player should feel clever (outsmarting a scurry that keeps getting smarter); the reward is gleeful, slapstick fun. Both Morten and Claude use it as the reference for every proposal and choice.
+- Every proposal and every new B-entry gets one line: `Visjon: mekanikk → hva spilleren gjør → hva spilleren føler. Styrker / svekker.` (in Norwegian).
+- If a mechanic weakens the vision, say so and suggest cutting or changing it, even if it is fun on its own.
+
 ## Language
 - Chat with Morten in Norwegian. Story and worldbuilding talk in English.
 - Code, code comments and ARCHITECTURE.md in English. GDD, beslutningslogg and backlog in Norwegian.
