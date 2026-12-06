@@ -94,6 +94,9 @@ Visjon: poeng for kloke drap → spilleren lar flokken lære og slår den likeve
 - Nodene er **regler, ikke prosent** («Snap trap etterlater olje», «nye hull fylles med vann»): nye rader i merkelapp-tabellen (B-012).
 - Primær og sekundær gren virker sammen gjennom merkelappene (olje + ild, vann + strøm). Det er der kombinasjonene ligger.
 - Talentpoeng fra kloke drap brukes mellom brettene.
+- Spilleren velger primær og sekundær gren **ved start av en run** (Morten 06.12).
+- **Primær må kunne drepe på egen hånd**; sekundær kan være hva som helst. Licensing og Camouflage er bare sekundære. Kinetic kan være primær, men trenger hull. Wildlife kan være primær, og det testes.
+- Kart over alle åtte grener med fem trinn, veiskiller og flokkens motsvar: https://claude.ai/artifact/K3e6v7N6L7ZdTzXoi2JAP6 (arbeidsdokument, 06.12). Kuttet: Forget (sletter læringen i stedet for å bruke den).
 Visjon: primær/sekundær med veiskiller → spilleren planlegger en kombo flere brett fram → lur når den virker. Styrker.
 
 ## Utseende og lyd
