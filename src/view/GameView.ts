@@ -58,9 +58,10 @@ const GEAR_COLOURS = [0xefe9d8, 0xd8423a];
 
 /** What the flock can know (index into Squirrel.knows): three trap kinds, falls, then the B-017 traps. */
 const KNOW_NAMES: [string, string][] = [['Spikergrop', 'Spike pit'], ['Slagfelle', 'Snap trap'], ['Vippe', 'Seesaw'], ['Fall', 'Falls'],
-  ['Sag', 'Saw'], ['Kubbe', 'Falling Log'], ['Trampoline', 'Trampoline'], ['Rampe', 'Ramp']];
-/** Mark colours per kind: spikes, snap trap, seesaw, falls, saw, log, trampoline, ramp. */
-const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff', '#d99cff', '#ff5f7a', '#c99a5b', '#7dffb2', '#b0b8ff'];
+  ['Sag', 'Saw'], ['Kubbe', 'Falling Log'], ['Trampoline', 'Trampoline'], ['Rampe', 'Ramp'],
+  ['Ugle', 'Owl'], ['Vepsebol', 'Wasp nest']];
+/** Mark colours per kind: spikes, snap trap, seesaw, falls, saw, log, trampoline, ramp, owl, wasp nest. */
+const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff', '#d99cff', '#ff5f7a', '#c99a5b', '#7dffb2', '#b0b8ff', '#e8e0d0', '#f2c230'];
 
 const COL = {
   ground: 0x4a505c, top: 0x6f7d5a, back: 0x1c2029, squirrel: 0xc47a3c, belly: 0xe8c39a,
@@ -668,7 +669,8 @@ export class GameView {
     if (s.state === 'safe') { g.visible = false; return; }
     const size = tune('squirrelSize') / 100;
     g.visible = true;
-    g.scale.set(s.dir * size, size, size);
+    // B-018: a sneaking squirrel crouches low and long.
+    g.scale.set(s.dir * size * (s.sneak ? 1.15 : 1), size * (s.sneak ? 0.65 : 1), size);
     // Crossing at a bridge, or drifting through the air to another layer (blown by a Fan, or a
     // silk parachute steering, B-012): slide between the two layers.
     const drifting = s.driftStep >= 0 && this.world.step - s.driftStep < RULES.driftShow;

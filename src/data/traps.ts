@@ -49,7 +49,7 @@ export interface TrapDef {
   reach: number;
   /** B-017: it runs back and forth on a rail this many cells to the right of where it was placed. */
   rail?: number;
-  /** B-017: an animal. Its kills are not learned (nobody can hop an owl), but witnesses remember the place. */
+  /** B-017: an animal. Witnesses remember the place. B-018: Owl and Wasp nest are learned: a squirrel that knows one sneaks past it slowly, and it goes for the clueless ones first. */
   beast?: true;
 }
 
@@ -65,8 +65,8 @@ export const TRAPS: TrapDef[] = [
   { id: 'trampoline', name: ['Trampoline', 'Trampoline'], cmd: 10, trigger: 'step', effect: 'bounce', tags: ['launch'], reload: 0, know: 6, reach: 0 },
   { id: 'bowling', name: ['Bowlingkule', 'Bowling Ball'], cmd: 11, trigger: 'columnAll', effect: 'bowl', tags: ['launch'], reload: 4 * 60, know: -1, reach: 0 },
   { id: 'ramp', name: ['Rampe', 'Ramp'], cmd: 12, trigger: 'step', effect: 'ramp', tags: ['launch'], reload: 0, know: 7, reach: 0 },
-  { id: 'owl', name: ['Ugle', 'Owl'], cmd: 13, trigger: 'none', effect: 'hunt', tags: ['beast'], reload: 6 * 60, know: -1, reach: 5, beast: true },
-  { id: 'wasps', name: ['Vepsebol', 'Wasp nest'], cmd: 14, trigger: 'none', effect: 'nest', tags: ['beast'], reload: 10 * 60, know: -1, reach: 0, beast: true },
+  { id: 'owl', name: ['Ugle', 'Owl'], cmd: 13, trigger: 'none', effect: 'hunt', tags: ['beast'], reload: 6 * 60, know: 8, reach: 5, beast: true },
+  { id: 'wasps', name: ['Vepsebol', 'Wasp nest'], cmd: 14, trigger: 'none', effect: 'nest', tags: ['beast'], reload: 10 * 60, know: 9, reach: 0, beast: true },
   { id: 'cat', name: ['Katt', 'Cat'], cmd: 15, trigger: 'none', effect: 'prowl', tags: ['beast'], reload: 0, know: -1, reach: 0, beast: true },
 ];
 

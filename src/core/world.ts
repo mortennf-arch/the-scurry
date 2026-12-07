@@ -87,6 +87,12 @@ export const RULES = {
   catNap: 3 * 60,        // a Cat sleeps at least this long after a kill...
   catNapVar: 4 * 60,     // ...plus up to this much more
   whistleTime: 5 * 60,
+  // B-018: what the simulations found.
+  sneakSpeed: 25,        // percent of walking speed for a squirrel sneaking past an animal it knows
+  swarmSees: 3 * 40,     // a squirrel that knows wasps sneaks while a swarm is this close
+  owlPatience: 2,        // with only knowing squirrels in reach, an Owl waits this many rests before it takes one
+  cagedAfter: 30 * 60,   // a squirrel that has not got 3 columns away from where it was this long ago is caught
+  cagedReach: 2,
 } as const;
 
 /** How many layers deep every level is. */
@@ -97,15 +103,18 @@ export const TrapKind = { Spikes: 0, Snap: 1, Seesaw: 2, Fan: 3, Saw: 4, Log: 5,
 export type TrapKind = (typeof TrapKind)[keyof typeof TrapKind];
 
 /** How a squirrel died: a trap's kind (index into TRAPS), or one of these. */
-export const Cause = { Spikes: 0, Snap: 1, Seesaw: 2, Fall: 100, Stone: 101, Void: 102 } as const;
+export const Cause = { Spikes: 0, Snap: 1, Seesaw: 2, Fall: 100, Stone: 101, Void: 102, Caught: 103 } as const;
 export type Cause = (typeof Cause)[keyof typeof Cause];
 
 /**
  * What a squirrel (and the flock) can know, one entry each in Squirrel.knows and World.memory: the
  * three deadly trap kinds (TrapDef.know), then falls (B-010), then Saw, Falling Log, Trampoline and
- * Ramp (B-017).
+ * Ramp (B-017), then Owl and Wasp nest (B-018).
  */
-export const KNOW_KINDS = 8;
+export const KNOW_KINDS = 10;
+/** B-018: knowing these animals (index into knows) makes a squirrel sneak past them. */
+export const KNOW_OWL = 8;
+export const KNOW_WASPS = 9;
 export const KNOW_FALL = 3;
 
 /** The knowledge a death of this cause teaches its witnesses (index into knows), or -1. */
@@ -181,6 +190,12 @@ export interface Squirrel {
   touchPlace: number;
   /** B-017: talent points its death gave (0 while alive); the view shows them where it died. */
   worth: number;
+  /** B-018: born knowing something (the flock's memory when it was sent): only that makes a kill clever. */
+  born: boolean;
+  /** B-018: sneaking past an animal it knows (slow, unseen by it first). */
+  sneak: boolean;
+  /** B-018: where it was cagedAfter ago (column, layer, step); if it has not got away from there, it is caught. */
+  anchorX: number; anchorZ: number; anchorStep: number;
 }
 
 export interface Trap {
@@ -275,7 +290,7 @@ export function createWorld(seed: number, _players: number, sandbox = false): Wo
     step: 0, rng: seed | 0, phase: 'prep', runStep: 0, waveStart: 0, waveAt: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), known: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
     memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
-    branches: [-1, -1], nodes: [], prepAt: -1, points: 0, spent: 0, naive: new Array(TRAPS.length + 3).fill(0),
+    branches: [-1, -1], nodes: [], prepAt: -1, points: 0, spent: 0, naive: new Array(TRAPS.length + 4).fill(0),
     oil: new Array(layers * cols).fill(0), chute: new Array(layers * cols).fill(0), swarms: [],
     whistleX: 0, whistleY: 0, whistleZ: 0, whistleUntil: -1,
   };
@@ -423,9 +438,13 @@ function pointSlot(cause: number): number {
   return cause < 100 ? cause : TRAPS.length + cause - 100;
 }
 
-/** Does this squirrel know anything: a trap, falls, the way to dig, or gear (even torn)? Then its death is a clever kill. */
+/**
+ * Did the flock teach this squirrel anything before it was sent (B-018: not what it saw on the way),
+ * or give it gear (even torn) or a spade? Then its death is a clever kill. Counting what it learned
+ * on the way made a kill zone pay 3x after its first victim (the simulations of 07.12).
+ */
 export function isClever(s: Squirrel): boolean {
-  return s.knows.some((k) => k > 0) || s.gear >= 0 || s.gearLost >= 0 || s.digger;
+  return s.born || s.gear >= 0 || s.gearLost >= 0 || s.digger;
 }
 
 /** The trap whose cell a squirrel's feet are in, if any. */
@@ -629,6 +648,7 @@ function spawnSquirrels(w: World): void {
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
     crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
     trail: [], saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1, worth: 0,
+    born: w.memory.some((k) => k > 0), sneak: false, anchorX: Math.floor(w.spawn.x / C), anchorZ: w.spawn.z, anchorStep: w.step,
   });
   w.spawned++;
 }
@@ -725,7 +745,7 @@ function moveSquirrel(w: World, s: Squirrel): void {
       }
     }
     if (solidAt(w, ahead, s.y - 1, s.z)) { s.state = 'climb'; return; }
-    s.x += s.dir * RULES.walkSpeed * SIM_DT * (oily ? 2 : 1);
+    s.x += s.dir * RULES.walkSpeed * SIM_DT * (oily ? 2 : s.sneak ? RULES.sneakSpeed / 100 : 1);
   } else if (s.state === 'descend') {
     // Climbing down slowly. If the wall it holds is dug away, it falls from where it is.
     if (!solidAt(w, s.x - s.dir * (hw + 2), s.y + 1, s.z)) { s.state = 'air'; s.peakY = s.y; return; }
@@ -984,8 +1004,16 @@ function animalsAct(w: World): void {
     const d = TRAPS[t.kind];
     if (d.effect === 'hunt' && t.reload === 0) {
       const tx = t.cx * C + C / 2, ty = (t.cy + 1) * C, reach = d.reach * C;
-      const near = prey(w).filter((s) => Math.abs(s.z - t.cz) <= 1 && Math.abs(s.x - tx) <= reach && Math.abs(s.y - ty) <= reach);
-      if (near.length === 0) continue;
+      const all = prey(w).filter((s) => Math.abs(s.z - t.cz) <= 1 && Math.abs(s.x - tx) <= reach && Math.abs(s.y - ty) <= reach);
+      if (all.length === 0) { t.rest = 0; continue; }
+      // B-018: it goes for the clueless; the ones that know it sneak, and it only takes one of them
+      // after waiting owlPatience rests in vain. Good against owls, never safe.
+      let near = all.filter((s) => s.knows[KNOW_OWL] === 0);
+      if (near.length === 0) {
+        if (++t.rest < TRAPS[t.kind].reload * RULES.owlPatience) continue;
+        near = all;
+      }
+      t.rest = 0;
       let i = whistled(w, near);
       if (i < 0) i = Math.min(near.length - 1, Math.floor(nextRandom(w) * near.length));
       t.x = near[i].x; t.y = near[i].y;
@@ -1013,7 +1041,10 @@ function animalsAct(w: World): void {
   // Swarms fly straight at the nearest squirrel (or the whistled one), change layer when close, and sting.
   for (const sw of w.swarms) {
     sw.life--;
-    const list = prey(w).filter((s) => Math.abs(s.z - sw.z) <= 1);
+    const reachable = prey(w).filter((s) => Math.abs(s.z - sw.z) <= 1);
+    // B-018: it chases the clueless first; the ones that know wasps sneak and are only chased when nobody else is left.
+    const clueless = reachable.filter((s) => s.knows[KNOW_WASPS] === 0);
+    const list = clueless.length ? clueless : reachable;
     if (list.length === 0) continue;
     let i = whistled(w, list);
     if (i < 0) {
@@ -1037,6 +1068,40 @@ function animalsAct(w: World): void {
     }
   }
   w.swarms = w.swarms.filter((sw) => sw.life > 0);
+}
+
+/**
+ * B-018: a squirrel that knows an animal sneaks while it is near: within reach of an Owl that is
+ * ready to strike, or within swarmSees of a swarm. Sneaking is slow, so it is an easy mark for
+ * everything else.
+ */
+function sneaking(w: World, s: Squirrel): boolean {
+  if (s.knows[KNOW_OWL] > 0) {
+    for (const t of w.traps) {
+      const d = TRAPS[t.kind];
+      if (d.effect !== 'hunt' || t.reload > 0 || Math.abs(s.z - t.cz) > 1) continue;
+      if (Math.abs(s.x - (t.cx * C + C / 2)) <= d.reach * C && Math.abs(s.y - (t.cy + 1) * C) <= d.reach * C) return true;
+    }
+  }
+  if (s.knows[KNOW_WASPS] > 0) {
+    for (const sw of w.swarms) if (Math.abs(s.z - sw.z) <= 1 && Math.abs(s.x - sw.x) <= RULES.swarmSees && Math.abs(s.y - sw.y) <= RULES.swarmSees) return true;
+  }
+  return false;
+}
+
+/**
+ * B-018: a squirrel that has not got more than cagedReach columns from where it was cagedAfter ago
+ * (in the same layer) is stuck in a cage the player built (walls, a Trampoline it keeps bouncing
+ * on): it counts as caught, so the wave and the round can end. Diggers at work and squirrels
+ * sneaking or waiting by a Digger are on their way, but even they move further than that.
+ */
+function caged(w: World, s: Squirrel): boolean {
+  const col = Math.floor(s.x / C);
+  if (Math.abs(col - s.anchorX) > RULES.cagedReach || s.z !== s.anchorZ) {
+    s.anchorX = col; s.anchorZ = s.z; s.anchorStep = w.step;
+    return false;
+  }
+  return w.step - s.anchorStep >= RULES.cagedAfter;
 }
 
 /** A Saw on a rail runs back and forth over its cells (B-017). */
@@ -1083,7 +1148,9 @@ export function stepWorld(world: World, inputs: number[]): void {
     animalsAct(w);
     for (const s of w.squirrels) {
       if (s.state === 'dead' || s.state === 'safe') continue;
+      s.sneak = sneaking(w, s);
       moveSquirrel(w, s);
+      if (caged(w, s)) { kill(w, s, Cause.Caught); continue; }
       const key = s.z * w.cols + Math.max(0, Math.min(w.cols - 1, Math.floor(s.x / C)));
       if (s.trail[s.trail.length - 1] !== key && !s.trail.includes(key)) s.trail.push(key);
       trapsAct(w, s);

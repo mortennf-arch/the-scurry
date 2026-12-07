@@ -114,6 +114,16 @@ Visjon: poeng for kloke drap + primær/sekundær med veiskiller → spilleren la
 **Valgt bort:** Trinn 3–5 og de fire andre grenene (Utilities, Questionable Arts, Licensing, Camouflage). Brett etter hverandre i en run (nodene kjøpes mellom bølgene inntil videre). Permanent opplåsing. Forget (kuttet 06.12). Avvik fra kartet: Aimed Seesaw sikter selv mot nærmeste felle (ingen ekstra klikk); Dig Through slipper dem i laget **foran**, fordi lagene ligger høyere bakover; Pike flyttes til Wildlife trinn 3 (krever vann), så trinn 2 er Cat / Whistle.
 **Konsekvens:** TAPE_RULES 12, nye forventede hasher. Kommandoen har 4 bit til (gamle kommandoer pakkes likt), og de to innspilte reprisene har fått to valg av avdeling først. Funnet i testing: Aimed Seesaw inn i en Spike pit drepte 30 av 30, fordi flokken aldri lærte vippa. Nå lærer vitnene til et kombodrap også fella som sendte ekornet dit (hvis den kan læres), så ingen kombo virker likt for alltid (pilar 1). Dig krever nå Roadworks. Sandkassa (`#sandbox`) har alle feller og verktøy, og trinn 2-reglene slås av og på gratis. Nye læringsmerker: Saw, Falling Log, Trampoline, Ramp. Bro og the Inventor flyttes til B-018.
 
+## B-018 · Kloke poeng bare for kunnskap hjemmefra, Owl og Wasp nest kan læres, fanget etter 30 s (07.12.2026)
+**Valg:** Tre rettinger etter 5000 simulerte runder (`tools/fuzz/fuzz.ts`):
+- **Kloke poeng (300)** gis bare for kunnskap ekornet hadde med hjemmefra (flokken visste noe da det ble født), utstyr, mistet utstyr eller Digger. Det som læres midt i bølgen gir ikke lenger 300.
+- **Owl og Wasp nest kan læres.** Et ekorn som kjenner dem **sniker**: lavt og sakte (25 % fart), og ugla tar de uvitende først. Finnes bare kjente ekorn, venter ugla opptil dobbel ladetid, så tar den hvem som helst. Svermen jager også de uvitende først. Ingen blir immune.
+- **Fanget:** et ekorn som ikke har kommet mer enn 2 ruter (eller byttet lag) på 30 s, teller som fanget og tas (ny dødsårsak «caught»).
+Visjon: Owl/Wasp nest læres + kloke poeng bare for det flokken tok med seg → spilleren må bytte triks når ugla slutter å virke, og en dødssone lønner seg ikke → lur, ikke effektiv. Styrker.
+**Hvorfor:** Morten ba 07.12 om tusenvis av simuleringer og valgte «alle tre» rettingene. Før: dødssoner (30/30) ga 3329 poeng mot snitt 2497, Owl/Wasp nest sto bak 721 av 863 dødssoner, og 3 % av rundene ble aldri ferdige (ekorn i bur av vegger eller trampoliner). Etter (samme 5000 runder): dødssoner 325, og de gir 1164 poeng mot snitt 1711; Owl dreper halvparten så mange i bølge 3 som i bølge 1 (Wasp nest en firedel); 2 av 5000 runder ble ikke ferdige.
+**Valgt bort:** At dyrene ignorerer alle som vet (simulert: dødssoner 83, men Owl ble ubrukelig etter bølge 1). Immunitet.
+**Konsekvens:** TAPE_RULES 13, nye forventede hasher, reprisene satt til regler 13. Nye læringsmerker: Owl (lys) og Wasp nest (gul). Et snikende ekorn er lavere og lengre på skjermen. Bro og the Inventor flyttes til B-019.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
