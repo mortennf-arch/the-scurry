@@ -1241,10 +1241,16 @@ export class GameView {
         const n = wave + 1;
         this.banner.textContent = w.waveAt < 0
           ? L(`Bølge ${n} venter til bølge ${wave} er ferdig · mellomrom: nå`, `Wave ${n} waits until wave ${wave} is done · space: now`)
-          : L(`Bølge ${n} om ${Math.ceil((w.waveAt - w.runStep) / 60)}`, `Wave ${n} in ${Math.ceil((w.waveAt - w.runStep) / 60)}`);
+          : L(`Bølge ${n} om ${Math.ceil((w.waveAt - w.runStep) / 60)}`, `Wave ${n} in ${Math.ceil((w.waveAt - w.runStep) / 60)}`)
+            + (w.waveAt >= 0 && w.bodies.length ? L(` · Flokken fant likene og lærte: ${this.bodiesText(w, 0)}`, ` · The scurry found its dead and learned: ${this.bodiesText(w, 1)}`) : '');
       } else {
         this.banner.textContent = w.runStep - w.waveStart < 90 ? L(`Bølge ${wave}`, `Wave ${wave}`) : '';
       }
     }
+  }
+
+  /** B-019: what the flock learned from the bodies of a wave that all died. */
+  private bodiesText(w: World, en: 0 | 1): string {
+    return w.bodies.map((k) => KNOW_NAMES[k][en]).join(', ');
   }
 }

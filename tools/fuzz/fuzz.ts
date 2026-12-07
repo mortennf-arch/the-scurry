@@ -46,6 +46,7 @@ for (let id = 0; id < N; id++) {
       }
       if (inp === 0 && i % 300 === 150 && w.phase === 'run') inp = pack({ cmd: Cmd.DropStone, cx: 2 + ri(w.cols - 4), cy: 0, cz: ri(3) });
       stepWorld(w, [inp]);
+      if (id === ONLY && process.env.TRACE && i % 20 === 0 && i > 52000) for (const sq of w.squirrels) if (sq.id === Number(process.env.TRACE)) console.log(i, sq.state, sq.x.toFixed(1), sq.y.toFixed(1), sq.z, sq.dir, sq.vx.toFixed(2), sq.anchorX, sq.anchorZ);
     }
     const waves = [0, 0, 0], esc = [0, 0, 0], causes: Record<string, number>[] = [{}, {}, {}];
     for (const sq of w.squirrels) {
@@ -54,7 +55,7 @@ for (let id = 0; id < N; id++) {
     }
     const nodes = w.nodes.map((n) => BRANCHES[Math.floor(n / 10)].tiers[Math.floor((n % 10) / 2)][n % 2].id).join('+');
     results.push({ id, setup: `${BRANCHES[p].id}/${BRANCHES[q].id} [${nodes}] ${placed.join(' ')} digs:${digs}`, waves, esc, points: w.points, combos: w.combos, causes, steps: w.step, done: w.phase === 'done', learned: w.memory.join('') + (w.reported.length ? ` rep${w.reported.length}` : '') });
-    if (id === ONLY) for (const sq of w.squirrels) if (sq.state !== 'dead' && sq.state !== 'safe') console.log(JSON.stringify({ id: sq.id, st: sq.state, x: sq.x, y: sq.y, z: sq.z, vx: sq.vx, vy: sq.vy, dir: sq.dir, gear: sq.gear, knows: sq.knows, digger: sq.digger, cell: [Math.floor(sq.x / 40), Math.floor((sq.y - 1) / 40)] }));
+    if (id === ONLY) for (const sq of w.squirrels) if (sq.state !== 'dead' && sq.state !== 'safe') console.log(JSON.stringify({ id: sq.id, st: sq.state, x: sq.x, y: sq.y, z: sq.z, vx: sq.vx, vy: sq.vy, dir: sq.dir, gear: sq.gear, knows: sq.knows, digger: sq.digger, anchor: [sq.anchorX, sq.anchorZ, sq.anchorStep], step: w.step, cell: [Math.floor(sq.x / 40), Math.floor((sq.y - 1) / 40)] }));
     for (const sq of w.squirrels) if (!Number.isFinite(sq.x) || !Number.isFinite(sq.y)) throw new Error('NaN position');
   } catch (e) {
     results.push({ id, setup: 'ERR', waves: [0, 0, 0], esc: [0, 0, 0], points: 0, combos: 0, causes: [], steps: w.step, done: false, learned: '', err: String(e) });

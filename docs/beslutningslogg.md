@@ -124,6 +124,16 @@ Visjon: Owl/Wasp nest læres + kloke poeng bare for det flokken tok med seg → 
 **Valgt bort:** At dyrene ignorerer alle som vet (simulert: dødssoner 83, men Owl ble ubrukelig etter bølge 1). Immunitet.
 **Konsekvens:** TAPE_RULES 13, nye forventede hasher, reprisene satt til regler 13. Nye læringsmerker: Owl (lys) og Wasp nest (gul). Et snikende ekorn er lavere og lengre på skjermen. Bro og the Inventor flyttes til B-019.
 
+## B-019 · Flokken lærer av likene, Caught gir 0 poeng, ingen evige runder (07.12.2026)
+**Valg:**
+- **Likene lærer:** dør hele bølgen, finner flokken likene. Hver dødsårsak som tok minst 2 av dem, læres ett nivå dypere, og stedene der de ligger blir farlige på veikartet. Det er svakere enn en rømling: ingen veier, ingen utstyr, ett nivå per bølge. Banneret mellom bølgene sier hva flokken lærte («The scurry found its dead and learned: Owl»).
+- **Caught gir 0 poeng** (et bur er ikke et lurt drap), og de som ser et ekorn bli fanget, husker stedet (som ved dyr).
+- **Fanget = ikke nærmere hjem på 30 s.** Før målte vi om ekornet hadde kommet 2 ruter unna, og et ekorn som gikk fram og tilbake i en stor innhegning slapp unna regelen, så runden aldri ble ferdig. Nå teller bare et nytt «nærmeste punkt hjem».
+Visjon: flokken lærer av likene → å drepe alle i en bølge holder ikke neste bølge uvitende, så spilleren må finne nye triks hver bølge → lur. Styrker.
+**Hvorfor:** 3000 nye simuleringer av B-018: toppscore var bølger der alle døde av fall og Caught, og når ingen kom hjem, lærte flokken ingenting. Morten valgte 07.12 «Ja, av likene» og sa ja til bug-rettingen og Caught = 0 poeng. Etter (5000 runder): runder der alle 30 døde 325 → 78, ingen runder henger (før 2).
+**Valgt bort:** At Fan og Bowling Ball kan læres (åpent spørsmål). Full læring fra likene (like sterkt som en rømling).
+**Konsekvens:** TAPE_RULES 14, nye forventede hasher. Runder der alle 30 dør, gir nå mest poeng (snitt 6673 mot 2085), fordi bølge 2 og 3 er født med kunnskap og gir 300 per drap: å knekke en flokk som har lært, er det lure drapet. Bro og the Inventor flyttes til B-020.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)

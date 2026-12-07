@@ -91,8 +91,8 @@ export const RULES = {
   sneakSpeed: 25,        // percent of walking speed for a squirrel sneaking past an animal it knows
   swarmSees: 3 * 40,     // a squirrel that knows wasps sneaks while a swarm is this close
   owlPatience: 2,        // with only knowing squirrels in reach, an Owl waits this many rests before it takes one
-  cagedAfter: 30 * 60,   // a squirrel that has not got 3 columns away from where it was this long ago is caught
-  cagedReach: 2,
+  bodiesTeach: 2,        // B-019: a wave that all died teaches the flock every cause that killed this many of it
+  cagedAfter: 30 * 60,   // a squirrel that has not got closer to home than ever before for this long is caught (B-019)
 } as const;
 
 /** How many layers deep every level is. */
@@ -194,8 +194,8 @@ export interface Squirrel {
   born: boolean;
   /** B-018: sneaking past an animal it knows (slow, unseen by it first). */
   sneak: boolean;
-  /** B-018: where it was cagedAfter ago (column, layer, step); if it has not got away from there, it is caught. */
-  anchorX: number; anchorZ: number; anchorStep: number;
+  /** B-019: the closest it has been to home (see homeDist) and when; no closer for cagedAfter = caught. */
+  best: number; bestStep: number;
 }
 
 export interface Trap {
@@ -245,6 +245,8 @@ export interface World {
   stoneReady: number;         // step at which the next stone may drop
   /** The flock's memory: the deepest knowledge of each kind that has escaped (see Squirrel.knows). */
   memory: number[];
+  /** B-019: what the flock learned from the bodies of the last wave, if it all died (know kinds). */
+  bodies: number[];
   /** Ids of the dead whose death an escapee has reported home (B-012); the flock makes gear from these. */
   reported: number[];
   kills: number; combos: number; escaped: number;
@@ -289,7 +291,7 @@ export function createWorld(seed: number, _players: number, sandbox = false): Wo
   const w: World = {
     step: 0, rng: seed | 0, phase: 'prep', runStep: 0, waveStart: 0, waveAt: 0, cols, rows, layers, cells, terrainRev: 0, digsLeft: RULES.digBudget, danger: new Array(layers * cols).fill(0), known: new Array(layers * cols).fill(0), spawn, goals,
     nextId: 1, spawned: 0, squirrels: [], traps: [], budget: RULES.trapBudget, stones: [], stoneReady: 0,
-    memory: new Array(KNOW_KINDS).fill(0), reported: [], kills: 0, combos: 0, escaped: 0,
+    memory: new Array(KNOW_KINDS).fill(0), bodies: [], reported: [], kills: 0, combos: 0, escaped: 0,
     branches: [-1, -1], nodes: [], prepAt: -1, points: 0, spent: 0, naive: new Array(TRAPS.length + 4).fill(0),
     oil: new Array(layers * cols).fill(0), chute: new Array(layers * cols).fill(0), swarms: [],
     whistleX: 0, whistleY: 0, whistleZ: 0, whistleUntil: -1,
@@ -470,7 +472,9 @@ function kill(w: World, s: Squirrel, cause: number): void {
   const slot = pointSlot(cause);
   // A repeated combo on clueless squirrels tapers off the same way.
   let p: number = RULES.cleverPoints + (s.combo ? RULES.comboPoints : 0);
-  if (!isClever(s)) {
+  // B-019: a caught squirrel only ends a stuck wave; a cage is not a clever kill.
+  if (cause === Cause.Caught) { s.combo = false; p = 0; }
+  else if (!isClever(s)) {
     const n = w.naive[slot]++;
     p = Math.max(RULES.naiveMin, RULES.naivePoints - RULES.naiveDrop * n) + (s.combo ? Math.max(RULES.naiveMin, RULES.comboPoints - RULES.naiveDrop * n) : 0);
   }
@@ -495,7 +499,7 @@ function kill(w: World, s: Squirrel, cause: number): void {
 function witness(w: World, victim: Squirrel): void {
   const kind = knowOf(victim.cause);
   // An animal's kill (B-017) teaches no trick, but the witnesses remember the place and report it.
-  const beast = victim.cause >= 0 && victim.cause < TRAPS.length && TRAPS[victim.cause].beast === true;
+  const beast = (victim.cause >= 0 && victim.cause < TRAPS.length && TRAPS[victim.cause].beast === true) || victim.cause === Cause.Caught; // B-019: a cage too
   if (kind < 0 && !beast) return;
   const r = RULES.witnessRange;
   // A fall is seen where it started (at the edge), not at the bottom of the hole.
@@ -625,6 +629,31 @@ export function betweenWaves(w: World): boolean {
 }
 
 /**
+ * B-019: when a whole wave died and nobody got home to tell, the flock finds the bodies: every
+ * cause that killed at least bodiesTeach of them is learned one level deeper than the flock knew it,
+ * and the places where they lie count as dangerous. Weaker than an escapee: no routes, no combo
+ * starts, no gear, one level per wave.
+ */
+function learnFromBodies(w: World, wave: number): void {
+  w.bodies = [];
+  const ofWave = w.squirrels.filter((s) => s.wave === wave);
+  if (ofWave.length === 0 || ofWave.some((s) => s.state === 'safe')) return;
+  const count = new Array(w.memory.length).fill(0);
+  const places = new Set<number>();
+  for (const s of ofWave) {
+    const k = knowOf(s.cause);
+    if (k >= 0) count[k]++;
+    places.add(s.z * w.cols + Math.floor(s.x / C));
+  }
+  for (const key of places) w.danger[key]++; // and where they lie is dangerous
+  for (let k = 0; k < count.length; k++) {
+    if (count[k] < RULES.bodiesTeach) continue;
+    w.memory[k]++;
+    w.bodies.push(k);
+  }
+}
+
+/**
  * Waves (B-015): the next wave waits until every squirrel of the last one is dead or home, then
  * wavePause more, so what the escapees saw reaches it. Space sends it at once (waveAt).
  */
@@ -633,7 +662,10 @@ function spawnSquirrels(w: World): void {
   const wave = Math.floor(w.spawned / RULES.perWave);
   const inWave = w.spawned % RULES.perWave;
   if (inWave === 0) {
-    if (w.waveAt < 0 && w.squirrels.every((s) => s.state === 'dead' || s.state === 'safe')) w.waveAt = w.runStep + RULES.wavePause;
+    if (w.waveAt < 0 && w.squirrels.every((s) => s.state === 'dead' || s.state === 'safe')) {
+      w.waveAt = w.runStep + RULES.wavePause;
+      learnFromBodies(w, wave - 1);
+    }
     if (w.waveAt < 0 || w.runStep < w.waveAt) return;
     w.waveStart = w.runStep;
     w.waveAt = -1;
@@ -648,7 +680,7 @@ function spawnSquirrels(w: World): void {
     knows: w.memory.slice(), learnStep: -1, hop: [], touchKind: -1, touchStep: 0, cause: -1, deadStep: -1, combo: false,
     crossFrom: 0, crossTo: 0, crossT: 0, crossY0: 0, crossY1: 0, lastCross: -1, digger, digT: 0, seen: [],
     trail: [], saw: [], gear, gearLost: -1, glide: false, driftTo: -1, driftFrom: 0, driftStep: -1, blown: false, touchPlace: -1, worth: 0,
-    born: w.memory.some((k) => k > 0), sneak: false, anchorX: Math.floor(w.spawn.x / C), anchorZ: w.spawn.z, anchorStep: w.step,
+    born: w.memory.some((k) => k > 0), sneak: false, best: 1e9, bestStep: w.step,
   });
   w.spawned++;
 }
@@ -1089,19 +1121,24 @@ function sneaking(w: World, s: Squirrel): boolean {
   return false;
 }
 
+/** How far a squirrel is from the nearest goal: columns, plus a little for the layer. */
+function homeDist(w: World, s: Squirrel): number {
+  const col = Math.floor(s.x / C);
+  let d = 1e9;
+  for (const g of w.goals) d = Math.min(d, Math.abs(col - g.cx) * 4 + Math.abs(s.z - g.cz));
+  return d;
+}
+
 /**
- * B-018: a squirrel that has not got more than cagedReach columns from where it was cagedAfter ago
- * (in the same layer) is stuck in a cage the player built (walls, a Trampoline it keeps bouncing
- * on): it counts as caught, so the wave and the round can end. Diggers at work and squirrels
- * sneaking or waiting by a Digger are on their way, but even they move further than that.
+ * B-018/B-019: a squirrel that has not got closer to home than ever before for cagedAfter is stuck
+ * in a cage the player built (walls, a pen it paces back and forth in, a Trampoline it keeps
+ * bouncing on): it counts as caught, so the wave and the round can end. Pacing does not count as
+ * progress, only a new closest point does.
  */
 function caged(w: World, s: Squirrel): boolean {
-  const col = Math.floor(s.x / C);
-  if (Math.abs(col - s.anchorX) > RULES.cagedReach || s.z !== s.anchorZ) {
-    s.anchorX = col; s.anchorZ = s.z; s.anchorStep = w.step;
-    return false;
-  }
-  return w.step - s.anchorStep >= RULES.cagedAfter;
+  const d = homeDist(w, s);
+  if (d < s.best) { s.best = d; s.bestStep = w.step; return false; }
+  return w.step - s.bestStep >= RULES.cagedAfter;
 }
 
 /** A Saw on a rail runs back and forth over its cells (B-017). */
