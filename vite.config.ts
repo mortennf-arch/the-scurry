@@ -44,5 +44,7 @@ function tuningPicks(): Plugin {
 export default defineConfig({
   plugins: [viteSingleFile(), tuningPicks()],
   define: { __BUILD__: JSON.stringify(build) },
+  // Models (B-021): `import url from './x.glb?inline'` gives the file as a data URL, so the build stays one file.
+  assetsInclude: ['**/*.glb'],
   build: { chunkSizeWarningLimit: 4000 },
 });

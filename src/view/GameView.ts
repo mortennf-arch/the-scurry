@@ -10,6 +10,9 @@ import { routeMap } from '../core/routes';
 import { Cmd, NO_INPUT, pack } from '../core/simInput';
 import { stateHash } from '../core/stateHash';
 import { toggleTuning, tune } from '../debug/tuning';
+import { instance, loadModels, modelsReady, styleFelt } from './models';
+import { MODEL_URLS } from './modelUrls';
+import { SQUIRREL_SCALE, SquirrelFigure, type Act } from './squirrelModel';
 import { InputManager } from '../input/inputManager';
 import { L } from '../i18n';
 import { BUILD } from '../version';
@@ -116,6 +119,11 @@ export class GameView {
   /** Things rebuilt on restart (level, traps, squirrels, effects). */
   private dyn = new THREE.Group();
   private squirrelMeshes = new Map<number, THREE.Group>();
+  /** B-021: the modelled squirrels' skeletons, by squirrel id. Empty while grey boxes are shown. */
+  private figures = new Map<number, SquirrelFigure>();
+  /** Whether models (not grey boxes) are being drawn; follows the F2 switch once the models are loaded. */
+  private modelMode = false;
+  private silkMat: THREE.Material | null = null;
   private trapMeshes = new Map<number, THREE.Group>();
   private stoneMeshes = new Map<number, THREE.Mesh>();
   private marks = new Map<number, THREE.Sprite>();
@@ -144,6 +152,8 @@ export class GameView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.append(this.renderer.domElement);
+    // B-021: the models load in the background; grey boxes are drawn until they are ready.
+    loadModels(MODEL_URLS).catch((e) => console.error('models failed to load, staying with grey boxes', e));
     this.input = new InputManager(this.renderer.domElement, 1);
 
     this.scene.add(this.hemi);
@@ -194,6 +204,7 @@ export class GameView {
     this.dyn = new THREE.Group();
     this.scene.add(this.dyn);
     this.squirrelMeshes.clear();
+    this.figures.clear();
     this.trapMeshes.clear();
     this.swarmMeshes.clear();
     this.oilDrawn.clear();
@@ -594,6 +605,18 @@ export class GameView {
     this.hemi.intensity = 0.3 + light * 1.4;
     this.sun.intensity = 0.8 + light * 2.5;
 
+    // B-021: F2 switches between grey boxes and models. On a switch, squirrels and traps are rebuilt.
+    const wantModels = tune('models') >= 1 && modelsReady();
+    if (wantModels !== this.modelMode) {
+      this.modelMode = wantModels;
+      for (const g of this.squirrelMeshes.values()) this.dyn.remove(g);
+      for (const g of this.trapMeshes.values()) this.dyn.remove(g);
+      this.squirrelMeshes.clear();
+      this.figures.clear();
+      this.trapMeshes.clear();
+    }
+    if (this.modelMode) styleFelt(tune('feltSheen') / 100, tune('feltBump') / 100);
+
     if (w.terrainRev !== this.terrainRev) this.buildTerrain();
     this.drawRoutes();
     for (const s of w.squirrels) this.drawSquirrel(s);
@@ -613,6 +636,12 @@ export class GameView {
     let g = this.squirrelMeshes.get(s.id);
     if (!g) {
       g = new THREE.Group();
+      if (this.modelMode) {
+        const fig = new SquirrelFigure(s.id);
+        fig.object.scale.setScalar(SQUIRREL_SCALE);
+        g.add(fig.object);
+        this.figures.set(s.id, fig);
+      }
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.16), this.mats.squirrel);
       body.position.y = 0.1;
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.12), this.mats.squirrel);
@@ -624,7 +653,7 @@ export class GameView {
       tail.rotation.z = -0.35;
       tail.name = 'tail';
       for (const m of [body, head, belly, tail]) m.castShadow = true;
-      g.add(body, head, belly, tail);
+      if (!this.modelMode) g.add(body, head, belly, tail);
       if (s.digger) {
         // A Digger carries a big spade, so it reads from far away (B-010).
         const spade = new THREE.Group();
@@ -634,12 +663,31 @@ export class GameView {
         blade.position.y = 0.02;
         handle.castShadow = blade.castShadow = true;
         spade.add(handle, blade);
-        spade.position.set(0.2, 0.06, 0.1);
+        spade.position.set(0.2, this.modelMode ? 0.1 : 0.06, this.modelMode ? 0.13 : 0.1);
         spade.rotation.z = -0.5;
         spade.name = 'spade';
         g.add(spade);
       }
-      if (s.gear >= 0) {
+      if (s.gear >= 0 && this.modelMode) {
+        // B-021: the parachute model: `pack`, `canopy` and `lines`, shown and hidden as below. Silk is the same shape in red.
+        const chute = instance('parachute');
+        chute.scale.setScalar(SQUIRREL_SCALE);
+        if (s.gear > 0) {
+          chute.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh || (m.material as THREE.Material).name !== 'paper') return;
+            if (!this.silkMat) {
+              const silk = (m.material as THREE.MeshPhysicalMaterial).clone();
+              silk.color.setHex(GEAR_COLOURS[1]);
+              silk.sheenColor.setHex(0xffb0a0);
+              silk.bumpScale = 0.3;
+              this.silkMat = silk;
+            }
+            m.material = this.silkMat;
+          });
+        }
+        g.add(chute);
+      } else if (s.gear >= 0) {
         // Gear (B-012): a pack on the back, and a canopy that opens over it when it glides.
         const mat = new THREE.MeshStandardMaterial({ color: GEAR_COLOURS[s.gear] ?? 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
         const pack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.13), mat);
@@ -670,7 +718,9 @@ export class GameView {
     const size = tune('squirrelSize') / 100;
     g.visible = true;
     // B-018: a sneaking squirrel crouches low and long.
-    g.scale.set(s.dir * size * (s.sneak ? 1.15 : 1), size * (s.sneak ? 0.65 : 1), size);
+    const fig = this.figures.get(s.id);
+    // The grey box squashes; the model crouches instead (below).
+    g.scale.set(s.dir * size * (s.sneak && !fig ? 1.15 : 1), size * (s.sneak && !fig ? 0.65 : 1), size);
     // Crossing at a bridge, or drifting through the air to another layer (blown by a Fan, or a
     // silk parachute steering, B-012): slide between the two layers.
     const drifting = s.driftStep >= 0 && this.world.step - s.driftStep < RULES.driftShow;
@@ -689,10 +739,29 @@ export class GameView {
       g.getObjectByName('canopy')!.visible = intact && s.glide;
       g.getObjectByName('lines')!.visible = intact && s.glide;
       if (s.glide) g.rotation.z = Math.sin((performance.now() / 1000) * 3 + s.id) * 0.12; // sway under the canopy
-      if (!intact && !this.torn.has(s.id)) { this.torn.add(s.id); this.tear(s, pack as THREE.Mesh); }
+      if (!intact && !this.torn.has(s.id)) {
+        this.torn.add(s.id);
+        let mat: THREE.Material | null = null;
+        pack.traverse((o) => { const m = o as THREE.Mesh; if (!mat && m.isMesh) mat = m.material as THREE.Material; });
+        if (mat) this.tear(s, mat);
+      }
     }
     const spade = g.getObjectByName('spade');
     if (spade) spade.rotation.z = s.state === 'dig' ? -1.2 + Math.abs(Math.sin((performance.now() / 1000) * 7)) * 1.1 : -0.5;
+    if (fig) {
+      // B-021: the model acts out what the sim says. Steps follow the distance covered, so feet do not slide.
+      const act: Act = s.state === 'climb' || s.state === 'descend' ? 'climb' : s.state === 'dig' ? 'dig'
+        : s.state === 'air' ? (s.glide ? 'glide' : 'air') : s.sneak ? 'sneak' : 'walk';
+      const since = s.learnStep < 0 ? 1e9 : this.world.step - s.learnStep;
+      fig.pose({
+        act,
+        time: performance.now() / 1000,
+        stride: ((s.x + s.y) * UNIT) / (0.36 * size) + (s.state === 'cross' ? s.crossT * 0.06 : 0),
+        startle: since < 30 ? 1 : since < 50 ? 1 - (since - 30) / 20 : 0,
+        fall: Math.max(-1, Math.min(1, s.vy / 500)),
+      });
+      return;
+    }
     const tail = g.getObjectByName('tail')!;
     tail.rotation.z = -0.35 + Math.sin((performance.now() / 1000) * 9 + s.id) * 0.18;
   }
@@ -752,10 +821,10 @@ export class GameView {
   }
 
   /** Gear torn off (a Fan rips a paper parachute): a burst of scraps in the gear's colour. */
-  private tear(s: Squirrel, pack: THREE.Mesh): void {
+  private tear(s: Squirrel, mat: THREE.Material): void {
     const x = this.toX(s.x), y = this.toY(s.y) + 0.5, z = this.toZ(s.z, s.x);
     for (let i = 0; i < 14; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.005, 0.07), pack.material as THREE.Material);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.005, 0.07), mat);
       m.position.set(x, y, z);
       this.dyn.add(m);
       this.gibs.push({ mesh: m, vx: (Math.random() - 0.5) * 2, vy: Math.random() * 2.5 + 0.5, vz: (Math.random() - 0.5) * 1.5, life: 1.5 + Math.random(), layer: s.z });
@@ -800,6 +869,9 @@ export class GameView {
           sp.castShadow = true;
           g.add(sp);
         }
+      } else if (t.kind === TrapKind.Snap && this.modelMode) {
+        // B-021: the model has the same parts as the grey box: jaws `a` and `b`, turned below.
+        g.add(instance('snaptrap'));
       } else if (t.kind === TrapKind.Snap) {
         const base = new THREE.Mesh(new THREE.BoxGeometry(s * 0.9, 0.04, 0.3), this.mats.wood);
         base.position.y = 0.02;

@@ -76,6 +76,13 @@ Version 0.5 – 06.12.2026. Living document in English; update it when the struc
 - Fuzzing: `npx tsx tools/fuzz/fuzz.ts [rounds] [seed] [out.json]` plays random picks, layouts, digs, buys and rocks headless and writes per-round results (kills by cause and wave, points, wipes). `ONLY=<round>` prints stuck squirrels for one round.
 - View: `src/view/TalentPanel.ts` (picker and tree, plain DOM; buttons only queue packed commands, rebuilt only when the tree changes). Tools are trap ids or `dig`/`wall`/`rock`/`whistle`, listed from `ownsTool`.
 
+## Models (B-021)
+- Recipes: `tools/blender/*.py` (Blender Python, headless). `python3 tools/blender/build.py` (needs `pip install bpy`, or run it inside Blender with `blender -b -P`) writes `src/assets/models/*.glb`, which are checked in. A recipe lists *pieces*: blobs of one material, fused into one lump (voxel remesh), made uneven, and weighted to bones. Coordinates in a recipe are the ones three.js sees: x forward, y up, z towards the camera.
+- A `.glb` carries shape, skeleton and material names. The look of each material name is set in `src/view/models.ts` (felt sheen and a fibre bump map), so the F2 panel can change it. `modelUrls.ts` imports the files with Vite's `?inline`, `loadModels` parses them once, and `instance(name)` gives a copy with its own bones and shared geometry.
+- The squirrel has 34 bones: root, hips, spine, head, ears, eyes, eye whites, lids, brows, mouth, upper arms, forearms, thighs, feet, seven tail bones, and sockets for gear (`socket_head`, `socket_back`, `socket_hand_L/R`). `SquirrelFigure.pose()` in `src/view/squirrelModel.ts` sets every bone each frame from an `Acting` (walk, sneak, climb, air, glide, dig; stride, startle, fall). Bones are turned about the model's own axes whatever their rest orientation (`turn`), so the recipe can change bone directions freely. Nothing is keyframed; clips for cutscenes can later play on the same bones.
+- `GameView` maps the sim state to an `Acting`: the step cycle follows distance covered, and `learnStep` gives the startled face. Props keep the part names the grey boxes had (`pack`, `canopy`, `lines`; the Snap trap's jaws `a` and `b`), so the same code moves both. F2 `models` switches between grey boxes and models and rebuilds squirrels and traps.
+- All of this is presentation: it uses wall-clock time and its own random, and never writes to the world.
+
 ## Aiming with the mouse (B-005)
 The view casts the pointer ray at the level's boxes: a hit on a top aims at the cell standing on it (with Dig, the box itself), a hit on a ledge's lip counts as the ledge. Over open air it falls back to the frontmost layer plane. Q/E locks the aim to one layer's plane. The command sent to the sim is `cmd + cell x + cell y + layer`, packed into one integer (`src/core/simInput.ts`).
 
@@ -96,5 +103,5 @@ Player 1: keyboard A (WASD + space) and gamepad 1. Player 2: keyboard B (arrows 
 - GitHub Actions is not used by default; checks run locally (on the PC) before merging.
 
 ## Open technical questions
-- Assets: Blender -> glTF (`.glb`) loaded as separate files (not inlined) once models exist; the single-file build may need to change then.
+- Models are inlined in the single-file build (B-021, about 850 kB). If they grow much, load them as separate files instead; `loadModels` already takes URLs.
 - Co-op/PvP later: keep the world plain data and the inputs packed, so lockstep or rollback stays possible.
