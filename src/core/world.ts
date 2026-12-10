@@ -111,10 +111,13 @@ export type Cause = (typeof Cause)[keyof typeof Cause];
  * three deadly trap kinds (TrapDef.know), then falls (B-010), then Saw, Falling Log, Trampoline and
  * Ramp (B-017), then Owl and Wasp nest (B-018).
  */
-export const KNOW_KINDS = 10;
+export const KNOW_KINDS = 12;
 /** B-018: knowing these animals (index into knows) makes a squirrel sneak past them. */
 export const KNOW_OWL = 8;
 export const KNOW_WASPS = 9;
+/** B-020: a squirrel that knows these braces (Fan) or ducks (Bowling Ball) while walking through them. */
+export const KNOW_FAN = 10;
+export const KNOW_BOWLING = 11;
 export const KNOW_FALL = 3;
 
 /** The knowledge a death of this cause teaches its witnesses (index into knows), or -1. */
@@ -554,7 +557,9 @@ function tryHop(w: World, s: Squirrel): boolean {
   let cy = Math.floor((s.y - 1) / C);
   while (cy < w.rows - 1 && !cellSolid(w, next, cy + 1, s.z)) cy++;
   const first = trapAt(w, next, cy, s.z);
-  const know = first ? TRAPS[first.kind].know : -1;
+  // B-020: Fan and Bowling Ball are known too, but a hop would only put it in the air above them.
+  const trig = first ? TRAPS[first.kind].trigger : 'none';
+  const know = first && trig !== 'column' && trig !== 'columnAll' ? TRAPS[first.kind].know : -1;
   if (!first || know < 0 || s.knows[know] === 0) return false;
   const ids = [first.id];
   while (ids.length < s.knows[know]) {
@@ -631,8 +636,8 @@ export function betweenWaves(w: World): boolean {
 /**
  * B-019: when a whole wave died and nobody got home to tell, the flock finds the bodies: every
  * cause that killed at least bodiesTeach of them is learned one level deeper than the flock knew it,
- * and the places where they lie count as dangerous. Weaker than an escapee: no routes, no combo
- * starts, no gear, one level per wave.
+ * and the places where they lie count as dangerous. Weaker than an escapee: no routes, no gear,
+ * one level per wave. A combo body counts for the trap that sent it there too (B-020).
  */
 function learnFromBodies(w: World, wave: number): void {
   w.bodies = [];
@@ -643,6 +648,9 @@ function learnFromBodies(w: World, wave: number): void {
   for (const s of ofWave) {
     const k = knowOf(s.cause);
     if (k >= 0) count[k]++;
+    // B-020: the body of a combo also shows what sent it there (a Fan, a Bowling Ball...).
+    const sent = s.combo && s.touchKind >= 0 ? TRAPS[s.touchKind].know : -1;
+    if (sent >= 0 && sent !== k) count[sent]++;
     places.add(s.z * w.cols + Math.floor(s.x / C));
   }
   for (const key of places) w.danger[key]++; // and where they lie is dangerous
@@ -874,6 +882,8 @@ function columnTraps(w: World, s: Squirrel): void {
     const d = TRAPS[t.kind];
     if (d.trigger !== 'column' || t.cx !== cx || t.cz !== s.z || row > t.cy) continue;
     if (s.state === 'walk' ? row !== t.cy : row < t.cy - d.reach) continue;
+    // B-020: a walker that knows the Fan braces against it; a Strong Fan takes knowing it twice.
+    if (s.state === 'walk' && s.knows[KNOW_FAN] >= (hasNode(w, 'strongFan') ? 2 : 1)) continue;
     if (reactions(d.tags, gearTags(s)).includes('tear')) { s.gear = -1; s.gearLost = w.step; s.glide = false; }
     const far = reactions(d.tags, gearTags(s)).includes('far') || hasNode(w, 'strongFan');
     // Blow towards the back; the back layer blows forward, since there is nothing behind it.
@@ -988,6 +998,7 @@ function bowl(w: World, s: Squirrel): void {
   t.firedStep = w.step;
   for (const o of w.squirrels) {
     if ((o.state !== 'walk' && o.state !== 'air') || Math.floor(o.x / C) !== cx) continue;
+    if (o.state === 'walk' && o.knows[KNOW_BOWLING] > 0) continue; // B-020: it ducks and the ball rolls over it
     o.state = 'air';
     o.vy = -RULES.bowlUp;
     o.vx = o.dir * RULES.bowlSide;
@@ -1113,6 +1124,16 @@ function sneaking(w: World, s: Squirrel): boolean {
       const d = TRAPS[t.kind];
       if (d.effect !== 'hunt' || t.reload > 0 || Math.abs(s.z - t.cz) > 1) continue;
       if (Math.abs(s.x - (t.cx * C + C / 2)) <= d.reach * C && Math.abs(s.y - (t.cy + 1) * C) <= d.reach * C) return true;
+    }
+  }
+  // B-020: bracing in a Fan's column or ducking in a Bowling Ball's column looks (and walks) the same.
+  if (s.state === 'walk' && (s.knows[KNOW_FAN] > 0 || s.knows[KNOW_BOWLING] > 0)) {
+    const cx = Math.floor(s.x / C), row = Math.floor((s.y - 1) / C);
+    for (const t of w.traps) {
+      if (t.cx !== cx) continue;
+      const d = TRAPS[t.kind];
+      if (d.know === KNOW_FAN && s.knows[KNOW_FAN] > 0 && t.cz === s.z && t.cy === row) return true;
+      if (d.know === KNOW_BOWLING && s.knows[KNOW_BOWLING] > 0) return true;
     }
   }
   if (s.knows[KNOW_WASPS] > 0) {

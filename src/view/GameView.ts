@@ -59,9 +59,9 @@ const GEAR_COLOURS = [0xefe9d8, 0xd8423a];
 /** What the flock can know (index into Squirrel.knows): three trap kinds, falls, then the B-017 traps. */
 const KNOW_NAMES: [string, string][] = [['Spikergrop', 'Spike pit'], ['Slagfelle', 'Snap trap'], ['Vippe', 'Seesaw'], ['Fall', 'Falls'],
   ['Sag', 'Saw'], ['Kubbe', 'Falling Log'], ['Trampoline', 'Trampoline'], ['Rampe', 'Ramp'],
-  ['Ugle', 'Owl'], ['Vepsebol', 'Wasp nest']];
-/** Mark colours per kind: spikes, snap trap, seesaw, falls, saw, log, trampoline, ramp, owl, wasp nest. */
-const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff', '#d99cff', '#ff5f7a', '#c99a5b', '#7dffb2', '#b0b8ff', '#e8e0d0', '#f2c230'];
+  ['Ugle', 'Owl'], ['Vepsebol', 'Wasp nest'], ['Vifte', 'Fan'], ['Bowlingkule', 'Bowling Ball']];
+/** Mark colours per kind: spikes, snap trap, seesaw, falls, saw, log, trampoline, ramp, owl, wasp nest, fan, bowling ball. */
+const MARK_COLOURS = ['#ffd84a', '#ff8a3d', '#7fd6ff', '#d99cff', '#ff5f7a', '#c99a5b', '#7dffb2', '#b0b8ff', '#e8e0d0', '#f2c230', '#9fe8ff', '#ff9ad5'];
 
 const COL = {
   ground: 0x4a505c, top: 0x6f7d5a, back: 0x1c2029, squirrel: 0xc47a3c, belly: 0xe8c39a,

@@ -58,12 +58,12 @@ export const TRAPS: TrapDef[] = [
   { id: 'snap', name: ['Slagfelle', 'Snap trap'], cmd: 2, trigger: 'step', effect: 'killCell', tags: ['crush'], reload: 2 * 60, know: 1, reach: 0 },
   { id: 'seesaw', name: ['Vippe', 'Seesaw'], cmd: 3, trigger: 'step', effect: 'fling', tags: ['launch'], reload: 0, know: 2, reach: 0 },
   // B-012: works across layers. Never kills by itself, so there is nothing to learn about it.
-  { id: 'fan', name: ['Vifte', 'Fan'], cmd: 7, trigger: 'column', effect: 'blow', tags: ['wind'], reload: 0, know: -1, reach: 8 },
+  { id: 'fan', name: ['Vifte', 'Fan'], cmd: 7, trigger: 'column', effect: 'blow', tags: ['wind'], reload: 0, know: 10, reach: 8 },
   // B-017: the first two tiers of the talent tree (src/data/branches.ts).
   { id: 'saw', name: ['Sag på skinne', 'Saw on a rail'], cmd: 8, trigger: 'touch', effect: 'kill', tags: ['sharp'], reload: 0, know: 4, reach: 0, rail: 3 },
   { id: 'log', name: ['Fallende kubbe', 'Falling Log'], cmd: 9, trigger: 'step', effect: 'killWide', tags: ['crush'], reload: 4 * 60, know: 5, reach: 0 },
   { id: 'trampoline', name: ['Trampoline', 'Trampoline'], cmd: 10, trigger: 'step', effect: 'bounce', tags: ['launch'], reload: 0, know: 6, reach: 0 },
-  { id: 'bowling', name: ['Bowlingkule', 'Bowling Ball'], cmd: 11, trigger: 'columnAll', effect: 'bowl', tags: ['launch'], reload: 4 * 60, know: -1, reach: 0 },
+  { id: 'bowling', name: ['Bowlingkule', 'Bowling Ball'], cmd: 11, trigger: 'columnAll', effect: 'bowl', tags: ['launch'], reload: 4 * 60, know: 11, reach: 0 },
   { id: 'ramp', name: ['Rampe', 'Ramp'], cmd: 12, trigger: 'step', effect: 'ramp', tags: ['launch'], reload: 0, know: 7, reach: 0 },
   { id: 'owl', name: ['Ugle', 'Owl'], cmd: 13, trigger: 'none', effect: 'hunt', tags: ['beast'], reload: 6 * 60, know: 8, reach: 5, beast: true },
   { id: 'wasps', name: ['Vepsebol', 'Wasp nest'], cmd: 14, trigger: 'none', effect: 'nest', tags: ['beast'], reload: 10 * 60, know: 9, reach: 0, beast: true },

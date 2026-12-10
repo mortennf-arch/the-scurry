@@ -134,6 +134,13 @@ Visjon: flokken lærer av likene → å drepe alle i en bølge holder ikke neste
 **Valgt bort:** At Fan og Bowling Ball kan læres (åpent spørsmål). Full læring fra likene (like sterkt som en rømling).
 **Konsekvens:** TAPE_RULES 14, nye forventede hasher. Runder der alle 30 dør, gir nå mest poeng (snitt 6673 mot 2085), fordi bølge 2 og 3 er født med kunnskap og gir 300 per drap: å knekke en flokk som har lært, er det lure drapet. Bro og the Inventor flyttes til B-020.
 
+## B-020 · Fan og Bowling Ball kan læres (10.12.2026)
+**Valg:** Fan og Bowling Ball læres som de andre fellene (vitner til et kombodrap lærer fella som sendte ekornet, og likene viser det samme). Et ekorn som kjenner **Fan**, setter seg fast mot vinden og sniker seg gjennom søylen i stedet for å bli blåst. **Strong Fan** krever at det kjenner vifta to ganger. Et ekorn som kjenner **Bowling Ball**, dukker i kolonnen, og kula ruller over det. Det setter likevel kula i gang, så den treffer de andre. Begge virker bare når ekornet går. Et ekorn i lufta, for eksempel kastet av en Seesaw, blir fortsatt tatt. Ekorn hopper ikke over dem, for et hopp ville bare sendt dem rett opp i lufta over fella.
+Visjon: Fan og Bowling Ball læres → samme kombo virker ikke for alltid, og spilleren må sende ekornet inn fra lufta eller bytte triks → lur. Styrker.
+**Hvorfor:** Morten sa 10.12: «Ja, la Fan og Bowling ball kunne læres.» Simuleringene viste at kombodrap med Kinetic aldri ble lært, så de virket likt hver gang.
+**Valgt bort:** At ekorn hopper over dem (ville sendt dem rett i vinden). Immunitet mot Strong Fan.
+**Konsekvens:** TAPE_RULES 15, nye forventede hasher. Nye læringsmerker: Fan (lyseblå) og Bowling Ball (rosa). 5000 simulerte runder: fall-drap i bølge 3 mot bølge 1 gikk ned fra 0,71 til 0,44, runder der alle 30 døde 78 → 71, ingen runder henger. Bro og the Inventor flyttes til B-021.
+
 <!-- Mal for nye beslutninger:
 
 ## B-NNN · Kort tittel (dd.mm.åååå)
