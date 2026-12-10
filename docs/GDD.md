@@ -1,7 +1,7 @@
 # Game Design Document
 
 **Navn:** The Scurry *(arbeidstittel; navnet brukes av flere småspill, sjekk før det blir offentlig)*
-**Versjon:** 0.3 – 06.12.2026
+**Versjon:** 0.4 – 10.12.2026
 **Status:** Idé. Det som faktisk er valgt, står i beslutningsloggen; dette dokumentet beskriver hva spillet *er*.
 
 ## Pitch
@@ -103,7 +103,10 @@ Visjon: primær/sekundær med veiskiller → spilleren planlegger en kombo flere
 
 - Sidescroller med kamera fra siden, men ekte 3D (three.js): dybde, lys, skygger og kule effekter.
 - Vold: tegneserie med litt søl (detaljer senere).
-- Figurer og feller lages i Blender etter hvert (glTF). Gråboks først.
+- **Stil: Clay & felt** (Morten 10.12.2026, B-021). Alt ser håndlaget ut, som figurer i en stop-motion-film: leire som er presset sammen, filt med lodden kant, perleøyne og synlige sting. Fellene er skurkens rekvisitter i samme verden: grovt tre, stål og tau. Stilguide: https://claude.ai/artifact/S6q11vMSKA2TiCb4C7iL5B.
+- **Ekornene går oppreist**, så utstyr på hode, rygg og i hendene synes, og ansiktet vises fra siden. De går ned på alle fire når de klatrer eller sniker. Halen står i en S bak ryggen, med tuppen bort fra hodet.
+- **Les på avstand, spill i nærbilde.** Langt unna bærer silhuett og farge alt, så utstyr skal være overdrevent stort. Nær skal ansiktet spille: store øyne som sperres opp når ekornet skjønner noe. Kameraet skal kunne zoome inn, og de samme modellene skal kunne brukes i cutscenes (idé, se idébanken).
+- Figurer og feller lages som Blender-skript (glTF). Gråboks først: bare det som har overlevd i gråboks, får modell.
 - Ikke piksler, ikke chiptune.
 
 ## Retning fra idémyldring (04.12.2026)
@@ -209,6 +212,7 @@ Ideer samles her og plukkes én om gangen etter testing.
 - «Flokken hører om deg» (06.12, ta stilling senere): har spilleren brukt samme primærgren de siste runene, kommer speil-personligheten oftere (Mechanical → The Engineers). En vekt, ikke en regel, så det ikke føles som straff.
 - Kjedereaksjoner som egen poengkategori, med navn («Nøtteknekkeren»).
 - «Flokkens dagbok»: en skjerm etter runden som viser hva flokken har lært.
+- Cutscenes med de samme 3D-modellene (Morten 10.12). Ekornet har skjelett og ansikt som tåler det (B-021).
 
 ## Åpne spørsmål
 
