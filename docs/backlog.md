@@ -24,7 +24,7 @@ Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, st�
 ## Parkert (Morten har sagt «ikke nå»)
 
 ## Ferdig
-- [~] Pilot med 3D-modeller: ekornet i Clay & felt med skjelett, Paper parachute og Snap trap (B-021), justert med pels, glatt hale og ryggsekk (B-022), sekken høyere og hodet som én form (B-023, testes nå).
+- [x] Pilot med 3D-modeller: ekornet i Clay & felt med skjelett, pels, Paper parachute som ryggsekk og Snap trap (B-021 til B-023, Morten: «behold» 11.12).
 - [x] Flokken lærer veiene, fast forward på F (B-016, Morten: «behold» 06.12).
 - [x] Neste bølge når forrige er ferdig (B-015, «behold» 06.12).
 - [x] Sandbox for testing, `#sandbox` (B-014, «behold» 06.12).
