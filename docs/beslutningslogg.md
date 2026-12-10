@@ -153,7 +153,14 @@ Visjon: modeller med ansikt og kroppsspråk → spilleren ser hvem som har lært
 Visjon: ekorn som ligner små mennesker med utstyr på ryggen → spilleren leser utstyret og ansiktet med en gang → skadefryd, og lettere å planlegge. Styrker.
 **Hvorfor:** Morten 10.12: halen «ser ut som den har klumper som vokser», fallskjermen «må jo på ryggen. Disse ekornene skal jo være litt humanoide også», ansiktet skal være «mer én form», og «halen må være litt mer fluffy enn resten av kroppen».
 **Valgt bort:** Pels som egne hår i modellen (for tungt, og følger ikke skjelettet uten mer arbeid). Pelsen tegnes i stedet som flere tynne lag utenpå modellen.
-**Konsekvens:** Bare visning. `TAPE_RULES` (15) og hashene er urørt. Pelsen tegner halen 12 ganger og kroppen 3–4 ganger ekstra per ekorn, så den kan koste fart med mange ekorn på svake maskiner. Derfor glideren. Bro og the Inventor flyttes til B-023.
+**Konsekvens:** Bare visning. `TAPE_RULES` (15) og hashene er urørt. Pelsen tegner halen 12 ganger og kroppen 3–4 ganger ekstra per ekorn, så den kan koste fart med mange ekorn på svake maskiner. Derfor glideren. Bro og the Inventor flyttes videre (se B-023).
+
+## B-023 · Sekken høyere på ryggen, ører og bryn i hodeformen (11.12.2026)
+**Valg:** Ekornet har fått et nytt ledd, `back`, fra midten av kroppen og opp mellom skuldrene (35 ledd nå). Det som bæres på ryggen, henger på det, så fallskjermpakken sitter høyt som en ryggsekk og gynger litt for hvert skritt. Ørene og øyenbrynene er smeltet inn i hodet, så hodet er én form. Bare det rosa fôret og dusken på ørene er sydd på. Leddene til ører og bryn flytter fortsatt formen, så ansiktet kan spille som før.
+Visjon: utstyr som sitter riktig på en liten kropp → spilleren ser med en gang hvem som har hva → lettere å være lur. Styrker.
+**Hvorfor:** Morten 11.12, med skjermbilde av skjelettet: festet for fallskjermen «gjør at den boksen kommer for langt ned», med forslag om en ny linje ut fra senter i kroppen. Og: «kan du ta med ører, øyenbryn også i hodeformen?»
+**Valgt bort:** Et ledd fra det gamle festet opp mot nakken (Mortens andre forslag). Leddet fra midten av kroppen gir sekken et punkt å svinge rundt. Mørke øyenbryn som egne deler: de så ut som de svevde.
+**Konsekvens:** Bare visning. `TAPE_RULES` (15) og hashene er urørt. Brynene har nå samme farge som pelsen, så uttrykket bæres av formen og øynene. Bro og the Inventor flyttes til B-024.
 
 <!-- Mal for nye beslutninger:
 

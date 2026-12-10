@@ -60,12 +60,12 @@ def build():
 
     # pack: a paper bundle worn as a rucksack, tied with string
     bm = bmesh.new()
-    add_box(bm, (-0.225, 0.47, 0), (0.1, 0.22, 0.22), rot_z=0.1)
-    add_box(bm, (-0.285, 0.48, 0), (0.05, 0.16, 0.17), rot_z=0.1)
+    add_box(bm, (-0.2, 0.555, 0), (0.1, 0.2, 0.22), rot_z=0.22)
+    add_box(bm, (-0.26, 0.56, 0), (0.05, 0.15, 0.17), rot_z=0.22)
     paper = Piece('packPaper', 'paper', bm, None, smooth=False)
     bm = bmesh.new()
-    add_box(bm, (-0.24, 0.47, 0), (0.16, 0.022, 0.232), rot_z=0.1)
-    add_box(bm, (-0.24, 0.47, 0), (0.16, 0.232, 0.022), rot_z=0.1)
+    add_box(bm, (-0.215, 0.555, 0), (0.16, 0.022, 0.232), rot_z=0.22)
+    add_box(bm, (-0.215, 0.555, 0), (0.16, 0.212, 0.022), rot_z=0.22)
     finish('pack', [paper, Piece('packString', 'string', bm, None, smooth=False)], MATERIALS)
 
     # harness: always worn. Straps follow the chest: over each shoulder, down the front, and one across.
@@ -76,7 +76,7 @@ def build():
         return (cx + math.cos(a) * rx, cy + math.sin(a) * ry, z)
     for s in (-1, 1):
         z = s * 0.1
-        pts = [(-0.19, 0.56, z)] + [on_chest(d, z) for d in (150, 125, 100, 75, 50, 25, 0, -25, -50)] + [(-0.02, 0.33, s * 0.17), (-0.19, 0.4, z)]
+        pts = [(-0.17, 0.63, z)] + [on_chest(d, z) for d in (150, 125, 100, 75, 50, 25, 0, -25, -50)] + [(-0.03, 0.36, s * 0.17), (-0.17, 0.47, z)]
         for p, q in zip(pts, pts[1:]):
             add_cyl(bm, p, q, 0.014, seg=6)
     add_cyl(bm, on_chest(10, -0.1), on_chest(10, 0.1), 0.014, seg=6)

@@ -686,11 +686,11 @@ export class GameView {
             m.material = this.silkMat;
           });
         }
-        // B-022: worn like a rucksack. Pack and harness follow the spine; canopy and lines hang over the shoulders.
+        // B-022: worn like a rucksack. Pack and harness follow the back bone; canopy and lines hang over the shoulders.
         const pack = chute.getObjectByName('pack')!, harness = chute.getObjectByName('harness')!;
         fig.object.add(chute);
-        fig.wear(pack, 'spine');
-        fig.wear(harness, 'spine');
+        fig.wear(pack, 'back');
+        fig.wear(harness, 'back');
         harness.name = 'harnessWorn';
       } else if (s.gear >= 0) {
         // Gear (B-012): a pack on the back, and a canopy that opens over it when it glides.

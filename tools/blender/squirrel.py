@@ -62,6 +62,25 @@ def torso_weights(co):
     return {'hips': 1 - t, 'spine': t}
 
 
+EYES = {1: Vector((0.205, 0.838, 0.134)), -1: Vector((0.205, 0.838, -0.134))}
+
+
+def brow_at(s):
+    """Where the brow ridge sits, in side-view coordinates."""
+    n = Vector((0.66, 0.2, s * 0.72)).normalized()
+    return EYES[s] + Vector((0.0, 0.072, -s * 0.014)) + n * 0.002
+
+
+def head_weights(co):
+    # co is in Blender coordinates: side view (x, y, z) = (co.x, co.z, -co.y)
+    p = Vector((co.x, co.z, -co.y))
+    s = 1 if p.z > 0 else -1
+    sn = 'L' if s > 0 else 'R'
+    ear = ss(0.915, 0.975, p.y) * ss(0.03, 0.07, abs(p.z))
+    brow = (1 - ss(0.03, 0.06, (p - brow_at(s)).length)) * (1 - ear)
+    return {'head': max(0.0, 1 - ear - brow), f'ear_{sn}': ear, f'brow_{sn}': brow}
+
+
 def arm_weights(side):
     sh, el = Vector(P(0.07, 0.5, side * 0.165)), Vector(P(0.14, 0.39, side * 0.2))
     axis = (el - sh)
@@ -99,7 +118,12 @@ def build():
         add_blob(bm, (0.16, 0.755, 0), (0.125, 0.1, 0.135), sub=4)  # the snout grows out of the skull
         for s in (-1, 1):
             add_blob(bm, (0.08, 0.73, s * 0.1), (0.11, 0.1, 0.1), sub=3)  # full cheeks, part of the same lump
-    piece('head', FUR, 'head', head, fuse=dict(voxel=0.013, relax=14, faces=1500), lump=0.004)
+            # ears and brow ridges grow out of the same lump; their bones still move them (head_weights)
+            add_blob(bm, (0.02, 1.0, s * 0.125), (0.062, 0.105, 0.046), rot=(s * -0.3, 0, 0), sub=3)
+            add_blob(bm, (0.02, 0.93, s * 0.115), (0.06, 0.06, 0.055), sub=3)  # a soft root, so the ear does not sit on a stalk
+            b = brow_at(s)
+            add_blob(bm, tuple(b), (0.03, 0.022, 0.06), rot=(0, -s * 0.5, 0), sub=3)
+    piece('head', FUR, head_weights, head, fuse=dict(voxel=0.011, relax=10, faces=2000), lump=0.004)
     # one felt mask over the snout and cheeks, instead of separate balls
     def muzzle(bm):
         add_blob(bm, (0.205, 0.712, 0), (0.108, 0.07, 0.115), sub=4)
@@ -122,14 +146,9 @@ def build():
         piece(f'eye_{sn}', 'bead', f'eye_{sn}', lambda bm: add_blob(bm, tuple(e), (0.042, 0.048, 0.042), sub=3), lump=0)
         piece(f'glint_{sn}', 'white', f'eye_{sn}', lambda bm: add_blob(bm, tuple(e + n * 0.034 + Vector((0.004, 0.02, 0))), (0.01, 0.01, 0.01), sub=1), lump=0)
         piece(f'lid_{sn}', FUR, f'lid_{sn}', lambda bm: add_blob(bm, tuple(e + n * 0.004), (0.05, 0.056, 0.05), sub=3), lump=0)
-        b = e + Vector((0.0, 0.074, -s * 0.014)) - n * 0.002
-        piece(f'brow_{sn}', FUR_DARK, f'brow_{sn}', lambda bm: add_blob(bm, tuple(b), (0.02, 0.013, 0.05), rot=(0, yaw * 0.6, 0), sub=2), lump=0)
 
-        # ear: felt leaf, pink lining, dark tuft
-        def ear(bm):
-            add_blob(bm, (0.02, 1.0, s * 0.125), (0.06, 0.1, 0.036), rot=(s * -0.3, 0, 0), sub=3)
-        piece(f'ear_{sn}', FUR, f'ear_{sn}', ear, lump=0.004)
-        piece(f'earIn_{sn}', PINK, f'ear_{sn}', lambda bm: add_blob(bm, (0.04, 0.995, s * 0.132), (0.036, 0.068, 0.026), rot=(s * -0.3, 0, 0), sub=2), lump=0)
+        # ear: part of the head lump; only the pink lining and the dark tuft are sewn on
+        piece(f'earIn_{sn}', PINK, f'ear_{sn}', lambda bm: add_blob(bm, (0.052, 0.995, s * 0.136), (0.034, 0.066, 0.024), rot=(s * -0.3, 0, 0), sub=2), lump=0)
         piece(f'tuft_{sn}', FUR_DARK, f'ear_{sn}', lambda bm: add_blob(bm, (0.012, 1.105, s * 0.15), (0.02, 0.055, 0.02), rot=(s * -0.3, 0, 0), sub=2), lump=0)
 
         # arm: a rolled sausage of clay with a darker mitten
@@ -176,7 +195,9 @@ def build():
         ('head', (0.04, 0.62, 0), (0.07, 0.9, 0), 'spine'),
         ('mouth', (0.245, 0.668, 0), (0.245, 0.7, 0), 'head'),
         ('socket_head', (0.06, 0.985, 0), (0.06, 1.05, 0), 'head'),
-        ('socket_back', (-0.17, 0.46, 0), (-0.17, 0.52, 0), 'spine'),
+        # B-023: `back` runs from the middle of the body up to between the shoulders; what is worn on the back hangs on it
+        ('back', (-0.01, 0.36, 0), (-0.13, 0.6, 0), 'spine'),
+        ('socket_back', (-0.16, 0.58, 0), (-0.16, 0.64, 0), 'back'),
     ]
     for s, sn in ((1, 'L'), (-1, 'R')):
         e = (0.205, 0.838, s * 0.134)
@@ -184,7 +205,7 @@ def build():
         bones += [
             (f'ear_{sn}', (0.02, 0.93, s * 0.11), (0.02, 1.02, s * 0.13), 'head'),
             (f'eye_{sn}', e, up(e), 'head'), (f'white_{sn}', e, up(e), 'head'), (f'lid_{sn}', e, up(e), 'head'),
-            (f'brow_{sn}', (e[0], e[1] + 0.078, e[2]), (e[0], e[1] + 0.108, e[2]), 'head'),
+            (f'brow_{sn}', (e[0], e[1] + 0.072, e[2]), (e[0], e[1] + 0.102, e[2]), 'head'),
             (f'upperarm_{sn}', (0.07, 0.5, s * 0.165), (0.14, 0.39, s * 0.2), 'spine'),
             (f'forearm_{sn}', (0.14, 0.39, s * 0.2), (0.225, 0.35, s * 0.185), f'upperarm_{sn}'),
             (f'socket_hand_{sn}', (0.25, 0.343, s * 0.18), (0.25, 0.4, s * 0.18), f'forearm_{sn}'),

@@ -56,7 +56,7 @@ export class SquirrelFigure {
     });
   }
 
-  /** The bone a piece of gear hangs on: 'socket_head', 'socket_back', 'socket_hand_L' / '_R'. */
+  /** The bone a piece of gear hangs on: 'socket_head', 'socket_back', 'socket_hand_L' / '_R'. Rucksacks ride on the bone 'back'. */
   socket(name: string): THREE.Object3D { return this.j.get(name)!.bone; }
 
   /**
@@ -119,6 +119,8 @@ export class SquirrelFigure {
     this.turn('hips', this.lean * 0.6 + st * 0.1);
     this.turn('spine', this.lean * 0.4 + st * 0.08 + (a.act === 'dig' ? Math.sin(t * 14) * 0.12 : 0));
     this.turn('head', this.head + Math.sin(t * 1.3) * 0.04 - st * 0.12, 0, a.act === 'idle' ? Math.sin(t * 0.7) * 0.4 : 0);
+    // What is worn on the back swings a little with each step.
+    this.turn('back', walking ? Math.sin(w * 2) * 0.05 : 0);
     this.object.position.y = (bob - this.crouch * 0.08) * SQUIRREL_SCALE;
 
     // Arms: swing against the legs; up over the head when falling, hanging in the lines, or startled.
