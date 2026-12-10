@@ -7,7 +7,7 @@
 
 export type Tag =
   // what traps and falls do
-  | 'sharp' | 'crush' | 'launch' | 'wind' | 'fall'
+  | 'sharp' | 'crush' | 'launch' | 'wind' | 'fall' | 'beast'
   // what gear is
   | 'light' | 'paper' | 'silk';
 

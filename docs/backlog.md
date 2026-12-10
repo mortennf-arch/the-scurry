@@ -4,9 +4,10 @@ Prioritert. Det som er bygget, krysses av med henvisning til beslutningsloggen (
 
 ## Neste (forslag i prioritert rekkefølge)
 Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, største usikkerhet først.
-1. [ ] Poeng og bølger målt mot visjonen: lønner det seg å drepe hele bølgen i én dødssone? (GDD: kjent risiko)
-2. [ ] B-017: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
-3. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
+1. [~] Poeng og bølger målt mot visjonen: poeng for kloke drap bygget i B-017, rettet i B-018 og B-019 etter simulerte runder (flokken lærer av likene); testes nå.
+2. [ ] Talenttreet videre: trinn 3–5 og de fire andre grenene (kart: https://claude.ai/artifact/K3e6v7N6L7ZdTzXoi2JAP6), etter B-017-testen.
+3. [ ] B-020: bro og the Inventor som nye datarader (prøve på at reglene fra B-012 holder). Brua kan sages eller knuses; the Inventor står stille mens han bygger.
+4. [ ] Firefox-sjekken på Mortens PC (Playwright-Firefox starter ikke der).
 
 ## Senere
 - Speidere, rykter som kan være feil, flokk-personligheter på veikartet (valgt bort i B-011).
@@ -15,7 +16,8 @@ Fra arkitekturforslaget 04.12 (Morten sa ja): ett spillbart trinn om gangen, st�
 - Gudehånd eller rottefanger-figur?
 - Slagfelle-svakheten fra B-004.
 - Runde-oppgjør med poeng for kreative drap.
-- Roguelite-progresjon mellom runder.
+- Roguelite-progresjon mellom runder (permanent opplåsing gjør treet bredere, ikke sterkere).
+- «Flokken hører om deg»: speil-personligheten til din vanlige primærgren kommer oftere (idé, ta stilling senere).
 - Første Blender-modell (ekorn) når gråboksen er gøy.
 
 ## Parkert (Morten har sagt «ikke nå»)

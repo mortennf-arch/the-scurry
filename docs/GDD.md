@@ -1,7 +1,7 @@
 # Game Design Document
 
 **Navn:** The Scurry *(arbeidstittel; navnet brukes av flere småspill, sjekk før det blir offentlig)*
-**Versjon:** 0.2 – 04.12.2026
+**Versjon:** 0.3 – 06.12.2026
 **Status:** Idé. Det som faktisk er valgt, står i beslutningsloggen; dette dokumentet beskriver hva spillet *er*.
 
 ## Pitch
@@ -26,7 +26,7 @@ Spilleren skal føle seg **lur**: hen outsmarter en flokk som hele tiden blir sm
 
 Visjonen er referansen for alle forslag og valg, sammen med pilarene. Vi bruker MDA: **mekanikk** (regler og tall i koden) → **dynamikk** (hva spilleren faktisk gjør) → **estetikk** (hva spilleren føler). En mekanikk som gjør spilleren lur eller gir skadefro moro, styrker visjonen. En som gjør spilleren effektiv men kjedet, straffet eller lei, svekker den, og den kuttes eller endres, selv om den er «gøy» alene.
 
-Kjent risiko: hvis det beste er å drepe hele bølgen med én dødssone, lærer flokken aldri noe, og spilleren slutter å være lur. Det må sjekkes mot visjonen før poeng og bølger låses.
+Kjent risiko: hvis det beste er å drepe hele bølgen med én dødssone, lærer flokken aldri noe, og spilleren slutter å være lur. Det må sjekkes mot visjonen før poeng og bølger låses. Retning (Morten 06.12): poeng for kloke drap, se «Progresjon».
 
 ## Designpilarer
 
@@ -40,7 +40,7 @@ Alle beslutninger måles mot disse og visjonen over (Morten sa ja 02.12.2026).
 ## Kjerneløkke
 
 - **Hvert 10. sekund:** se hvor flokken går, plasser eller utløs en felle, slipp noe ovenfra, lur eller lokk ekornene. Se resultatet (søl, kjedereaksjon, et ekorn som slapp unna og nå «vet»).
-- **Hver runde (5–10 min):** forberedelse (plasser feller på banen) → flokken kommer i bølger → grep underveis → oppgjør: hvor mange døde, hvor kreativt, hvor mange slapp unna. Ingen slipper unna = full score.
+- **Hver runde (5–10 min):** forberedelse (plasser feller på banen) → flokken kommer i bølger → grep underveis → oppgjør: hvor mange døde, hvor kreativt og hvor klokt (se «Progresjon»). Ingen slipper unna er ikke lenger full score i seg selv: det kan lønne seg å slippe noen unna så flokken lærer.
 - **Over mange runder:** permanente opplåsinger (nye feller, grep, oppgraderinger). Flokkens hukommelse gjør at gamle triks gradvis slutter å virke, så spilleren må variere.
 
 ## Spilleren
@@ -81,7 +81,23 @@ Kjernen først: én spiller, én bane om gangen. Co-op og PvP går i idébanken 
 
 ## Progresjon
 
-Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
+Roguelite (ikke roguelike): varig progresjon over mange runder.
+
+*Retning fra idémyldring 06.12.2026 (Morten sa ja), ikke B-beslutning før det bygges og testes:*
+
+**Poeng for kloke drap.** Et ekorn som vet noe, er verdt mer: et ekorn med utstyr (for eksempel fallskjerm), eller som kjenner fella det dør i, gir rundt 3x talentpoeng. Samme felle som dreper naive ekorn om og om igjen, gir stadig mindre. Da lønner det seg å slippe noen unna med vilje så flokken lærer, og så outsmarte den. Svaret på «kjent risiko» under Visjon.
+Visjon: poeng for kloke drap → spilleren lar flokken lære og slår den likevel → lur skurk. Styrker.
+
+**Talenttre med primær og sekundær gren.** Et fast tre, ikke tilfeldige kort: spilleren skal kunne planlegge og føle seg lur når planen virker. Tilfeldigheten kommer fra flokken.
+- Ved start av en run velger spilleren en **primær** gren (hele treet, rundt 5 trinn) og en **sekundær** (bare de 2 første trinnene).
+- Hvert trinn er et **veiskille**: to noder, spilleren tar én, og den andre stenger for resten av runen.
+- Nodene er **regler, ikke prosent** («Snap trap etterlater olje», «nye hull fylles med vann»): nye rader i merkelapp-tabellen (B-012).
+- Primær og sekundær gren virker sammen gjennom merkelappene (olje + ild, vann + strøm). Det er der kombinasjonene ligger.
+- Talentpoeng fra kloke drap brukes mellom brettene.
+- Spilleren velger primær og sekundær gren **ved start av en run** (Morten 06.12).
+- **Primær må kunne drepe på egen hånd**; sekundær kan være hva som helst. Licensing og Camouflage er bare sekundære. Kinetic kan være primær, men trenger hull. Wildlife kan være primær, og det testes.
+- Kart over alle åtte grener med fem trinn, veiskiller og flokkens motsvar: https://claude.ai/artifact/K3e6v7N6L7ZdTzXoi2JAP6 (arbeidsdokument, 06.12). Kuttet: Forget (sletter læringen i stedet for å bruke den).
+Visjon: primær/sekundær med veiskiller → spilleren planlegger en kombo flere brett fram → lur når den virker. Styrker.
 
 ## Utseende og lyd
 
@@ -101,7 +117,7 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Flokken har sitt eget tre, skjult for spilleren. Den svarer på fellene med utstyr: gummistøvler mot strøm, hjelm mot klubbe, fallskjerm eller jetpack mot store groper.
 - **Hvert motsvar åpner en ny svakhet** (hjelm → magnet, gummistøvler → tunge i vann, jetpack → takvifte). Ellers slutter fellene bare å virke.
 - Flokken får motsvar fra det **rømlingene så**. Ingen rømlinger, ingen ny kunnskap. Spilleren kan villede dem ved å vise rømlinger en felle som ikke skal brukes igjen.
-- Valuta: spilleren får talentpoeng for drap, mer for kreative drap (pilar 2). Flokken får nøtter fra ekorn som kommer hjem.
+- Valuta: spilleren får talentpoeng for drap, mer for kreative og kloke drap (pilar 2, se «Progresjon»). Flokken får nøtter fra ekorn som kommer hjem.
 - Motsvar er hjemmelagde først og blir bedre (papphjelm → tekopp → stålhjelm), så spilleren ser at flokken lærer og har tid til å svare.
 - Hver flokk kan ha en personlighet (ingeniører, tøffinger, listige) som styrer hvilke motsvar den velger.
 - Motsvar kommer **i tillegg til** B-004-læringen (hoppe over kjente feller).
@@ -160,7 +176,7 @@ Roguelite (ikke roguelike): varig progresjon over mange runder. Detaljer senere.
 - Fire personligheter til lansering, resten låses opp (pilar 4). En run kan blande to (for eksempel Engineers + Hoarders).
 - Pratchett-varsel: ingen hekser i magigrenen eller hos druidene (for nær Pratchetts hekser).
 
-**Permanent progresjon (pilar 4).** Nye talenter og grener låses opp permanent og havner i potten spilleren trekker fra i hver run. De skal være verdt noe og vanskelige å få, for eksempel knyttet til bragder («drep fem med én kjedereaksjon»).
+**Permanent progresjon (pilar 4).** Nye talenter og grener låses opp permanent og havner i potten spilleren trekker fra i hver run. De skal være verdt noe og vanskelige å få, for eksempel knyttet til bragder («drep fem med én kjedereaksjon»). Opplåsinger gjør treet **bredere, ikke sterkere**: nye grener og noder, ikke større tall (06.12).
 
 **Brettene.**
 - Ett nytt brett per steg i en run.
@@ -190,6 +206,7 @@ Ideer samles her og plukkes én om gangen etter testing.
 - Rottefanger-figur som spilleren styrer, i stedet for (eller i tillegg til) gudehånden.
 - Lokkemat (nøtter) som trekker flokken mot en felle.
 - Co-op: to spillere deler banen. PvP: én spiller styrer flokken, den andre fellene.
+- «Flokken hører om deg» (06.12, ta stilling senere): har spilleren brukt samme primærgren de siste runene, kommer speil-personligheten oftere (Mechanical → The Engineers). En vekt, ikke en regel, så det ikke føles som straff.
 - Kjedereaksjoner som egen poengkategori, med navn («Nøtteknekkeren»).
 - «Flokkens dagbok»: en skjerm etter runden som viser hva flokken har lært.
 
