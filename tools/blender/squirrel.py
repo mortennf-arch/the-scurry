@@ -196,8 +196,9 @@ def build():
         ('mouth', (0.245, 0.668, 0), (0.245, 0.7, 0), 'head'),
         ('socket_head', (0.06, 0.985, 0), (0.06, 1.05, 0), 'head'),
         # B-023: `back` runs from the middle of the body up to between the shoulders; what is worn on the back hangs on it
-        ('back', (-0.01, 0.36, 0), (-0.13, 0.6, 0), 'spine'),
-        ('socket_back', (-0.16, 0.58, 0), (-0.16, 0.64, 0), 'back'),
+        ('back', (-0.01, 0.36, 0), (-0.08, 0.56, 0), 'spine'),
+        # the socket sits just under the skin between the shoulders, so the skeleton stays inside the body
+        ('socket_back', (-0.085, 0.57, 0), (-0.085, 0.62, 0), 'back'),
     ]
     for s, sn in ((1, 'L'), (-1, 'R')):
         e = (0.205, 0.838, s * 0.134)
