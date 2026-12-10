@@ -10,7 +10,7 @@ import { routeMap } from '../core/routes';
 import { Cmd, NO_INPUT, pack } from '../core/simInput';
 import { stateHash } from '../core/stateHash';
 import { toggleTuning, tune } from '../debug/tuning';
-import { instance, loadModels, modelsReady, styleFelt } from './models';
+import { instance, loadModels, modelsReady, styleFelt, styleFur } from './models';
 import { MODEL_URLS } from './modelUrls';
 import { SQUIRREL_SCALE, SquirrelFigure, type Act } from './squirrelModel';
 import { InputManager } from '../input/inputManager';
@@ -615,7 +615,7 @@ export class GameView {
       this.figures.clear();
       this.trapMeshes.clear();
     }
-    if (this.modelMode) styleFelt(tune('feltSheen') / 100, tune('feltBump') / 100);
+    if (this.modelMode) { styleFelt(tune('feltSheen') / 100, tune('feltBump') / 100); styleFur(tune('furLength') / 100); }
 
     if (w.terrainRev !== this.terrainRev) this.buildTerrain();
     this.drawRoutes();
@@ -671,7 +671,7 @@ export class GameView {
       if (s.gear >= 0 && this.modelMode) {
         // B-021: the parachute model: `pack`, `canopy` and `lines`, shown and hidden as below. Silk is the same shape in red.
         const chute = instance('parachute');
-        chute.scale.setScalar(SQUIRREL_SCALE);
+        const fig = this.figures.get(s.id)!;
         if (s.gear > 0) {
           chute.traverse((o) => {
             const m = o as THREE.Mesh;
@@ -686,7 +686,12 @@ export class GameView {
             m.material = this.silkMat;
           });
         }
-        g.add(chute);
+        // B-022: worn like a rucksack. Pack and harness follow the spine; canopy and lines hang over the shoulders.
+        const pack = chute.getObjectByName('pack')!, harness = chute.getObjectByName('harness')!;
+        fig.object.add(chute);
+        fig.wear(pack, 'spine');
+        fig.wear(harness, 'spine');
+        harness.name = 'harnessWorn';
       } else if (s.gear >= 0) {
         // Gear (B-012): a pack on the back, and a canopy that opens over it when it glides.
         const mat = new THREE.MeshStandardMaterial({ color: GEAR_COLOURS[s.gear] ?? 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
@@ -736,6 +741,8 @@ export class GameView {
     if (pack) {
       const intact = s.gear >= 0;
       pack.visible = intact && !s.glide;
+      const harness = g.getObjectByName('harnessWorn');
+      if (harness) harness.visible = intact;
       g.getObjectByName('canopy')!.visible = intact && s.glide;
       g.getObjectByName('lines')!.visible = intact && s.glide;
       if (s.glide) g.rotation.z = Math.sin((performance.now() / 1000) * 3 + s.id) * 0.12; // sway under the canopy

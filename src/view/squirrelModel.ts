@@ -59,6 +59,16 @@ export class SquirrelFigure {
   /** The bone a piece of gear hangs on: 'socket_head', 'socket_back', 'socket_hand_L' / '_R'. */
   socket(name: string): THREE.Object3D { return this.j.get(name)!.bone; }
 
+  /**
+   * Fasten a prop to a bone so it follows the body (a rucksack on the spine). The prop is given in
+   * the model's own space; call this before the first pose(), while the figure is in its rest pose.
+   */
+  wear(prop: THREE.Object3D, bone: string): void {
+    this.object.add(prop);
+    this.object.updateMatrixWorld(true);
+    this.j.get(bone)!.bone.attach(prop);
+  }
+
   /** Turn a bone from its rest pose, by angles about the model's own axes (z = towards the camera). */
   private turn(name: string, z: number, x = 0, y = 0): void {
     const k = this.j.get(name);
@@ -89,7 +99,7 @@ export class SquirrelFigure {
     if (a.act === 'sneak') { lean = -0.75; head = 0.6; crouch = 0.5; tailLift = -0.5; }
     if (onWall) { lean = -1.15; head = 0.5; tailLift = -0.9; }
     if (a.act === 'air') { lean = 0.1 + a.fall * 0.15; head = -0.1; armUp = 0.6 + Math.max(0, a.fall) * 0.4; tailLift = 0.35 * a.fall; }
-    if (a.act === 'glide') { lean = 0.05; head = -0.25; armUp = 1; tailLift = -0.25; }
+    if (a.act === 'glide') { lean = 0.05; head = -0.25; armUp = 0.85; tailLift = 0.6; } // tail trails behind, clear of the lines
     if (a.act === 'dig') { lean = -0.45; head = 0.25; }
     this.lean = ease(this.lean, lean); this.head = ease(this.head, head); this.armUp = ease(this.armUp, armUp);
     this.crouch = ease(this.crouch, crouch); this.tailLift = ease(this.tailLift, tailLift, 6);
@@ -149,7 +159,7 @@ export class SquirrelFigure {
     const rate = walking ? 0 : 2.2;
     for (let i = 1; i <= 7; i++) {
       const wave = (walking ? Math.sin(w * 2 - i * 0.8) : Math.sin(t * rate - i * 0.8)) * (walking ? 0.05 : 0.035) * (0.5 + i * 0.2);
-      this.turn(`tail_${i}`, wave + (i === 1 ? this.tailLift : this.tailLift * 0.12) - st * 0.03);
+      this.turn(`tail_${i}`, wave + (i === 1 ? this.tailLift * 0.6 : this.tailLift * 0.1) - st * 0.03);
       this.size(`tail_${i}`, i === 1 ? 1 + st * 0.3 : 1);
     }
   }

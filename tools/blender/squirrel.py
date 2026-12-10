@@ -10,16 +10,18 @@ import bmesh
 from lib import P, Piece, add_blob, add_box, add_cyl, finish, ss
 
 FUR, FUR_DARK, CREAM, PINK, DARK = 'fur', 'furDark', 'cream', 'pink', 'dark'
+FUR_TAIL, CREAM_TAIL = 'furTail', 'creamTail'  # same colours; the game grows longer fur on these
 MATERIALS = {
     # name: (rgb linear-ish, roughness, metallic). The game restyles them by name (felt sheen, fibres).
     FUR: ((0.48, 0.13, 0.03), 1.0, 0), FUR_DARK: ((0.27, 0.07, 0.02), 1.0, 0), CREAM: ((0.84, 0.66, 0.44), 1.0, 0),
+    FUR_TAIL: ((0.48, 0.13, 0.03), 1.0, 0), CREAM_TAIL: ((0.84, 0.66, 0.44), 1.0, 0),
     PINK: ((0.68, 0.25, 0.19), 1.0, 0), DARK: ((0.012, 0.008, 0.007), 1.0, 0),
     'bead': ((0.004, 0.003, 0.003), 0.08, 0), 'white': ((0.95, 0.95, 0.92), 0.3, 0), 'tooth': ((0.98, 0.95, 0.82), 0.5, 0),
     'thread': ((0.16, 0.07, 0.03), 1.0, 0),
 }
 
 # The tail's centre line (x, y, radius). Bones and puffs both follow it.
-TAIL = [(-0.16, 0.2, 0.065), (-0.33, 0.26, 0.115), (-0.44, 0.45, 0.16), (-0.42, 0.71, 0.185), (-0.46, 0.95, 0.175), (-0.61, 1.08, 0.125)]
+TAIL = [(-0.16, 0.2, 0.065), (-0.33, 0.26, 0.115), (-0.44, 0.45, 0.16), (-0.42, 0.71, 0.18), (-0.47, 0.94, 0.15), (-0.6, 1.07, 0.085), (-0.72, 1.13, 0.012)]
 TAIL_BONES = 7
 
 
@@ -89,23 +91,22 @@ def build():
         add_blob(bm, (-0.06, 0.25, 0), (0.185, 0.17, 0.18), sub=4)
     piece('torso', FUR, torso_weights, torso, fuse=dict(voxel=0.014, faces=1300), lump=0.008)
     # felt belly patch, sewn on
-    piece('belly', CREAM, torso_weights, lambda bm: add_blob(bm, (0.085, 0.345, 0), (0.135, 0.185, 0.132), sub=3), lump=0.004)
+    piece('belly', CREAM, torso_weights, lambda bm: add_blob(bm, (0.095, 0.345, 0), (0.138, 0.185, 0.132), sub=3), lump=0.004)
 
     # --- head: skull, cheek fluff and the base of the snout in one lump
     def head(bm):
         add_blob(bm, (0.07, 0.8, 0), (0.2, 0.185, 0.2), sub=4)
+        add_blob(bm, (0.16, 0.755, 0), (0.125, 0.1, 0.135), sub=4)  # the snout grows out of the skull
         for s in (-1, 1):
-            add_blob(bm, (0.09, 0.725, s * 0.125), (0.095, 0.085, 0.085), sub=3)
-            add_blob(bm, (0.13, 0.88, s * 0.11), (0.07, 0.05, 0.06), sub=3)  # brow bump
-        add_blob(bm, (0.19, 0.755, 0), (0.09, 0.075, 0.09), sub=3)
-    piece('head', FUR, 'head', head, fuse=dict(voxel=0.013, faces=1500), lump=0.007)
+            add_blob(bm, (0.08, 0.73, s * 0.1), (0.11, 0.1, 0.1), sub=3)  # full cheeks, part of the same lump
+    piece('head', FUR, 'head', head, fuse=dict(voxel=0.013, relax=14, faces=1500), lump=0.004)
+    # one felt mask over the snout and cheeks, instead of separate balls
     def muzzle(bm):
+        add_blob(bm, (0.205, 0.712, 0), (0.108, 0.07, 0.115), sub=4)
         for s in (-1, 1):
-            add_blob(bm, (0.245, 0.722, s * 0.045), (0.062, 0.052, 0.058), sub=3)
-            add_blob(bm, (0.15, 0.705, s * 0.15), (0.06, 0.055, 0.045), sub=3)  # cheek patches
-        add_blob(bm, (0.215, 0.683, 0), (0.05, 0.035, 0.05), sub=3)
-    piece('muzzle', CREAM, 'head', muzzle, fuse=dict(voxel=0.009, faces=700), lump=0.003)
-    piece('nose', DARK, 'head', lambda bm: add_blob(bm, (0.305, 0.752, 0), (0.03, 0.026, 0.036), sub=2), lump=0)
+            add_blob(bm, (0.145, 0.708, s * 0.105), (0.09, 0.066, 0.078), sub=3)
+    piece('muzzle', CREAM, 'head', muzzle, fuse=dict(voxel=0.009, relax=14, faces=800), lump=0.002)
+    piece('nose', DARK, 'head', lambda bm: add_blob(bm, (0.31, 0.75, 0), (0.03, 0.026, 0.036), sub=2), lump=0)
     def teeth(bm):
         for s in (-1, 1):
             add_box(bm, (0.277, 0.662, s * 0.016), (0.016, 0.05, 0.029))
@@ -121,7 +122,7 @@ def build():
         piece(f'eye_{sn}', 'bead', f'eye_{sn}', lambda bm: add_blob(bm, tuple(e), (0.042, 0.048, 0.042), sub=3), lump=0)
         piece(f'glint_{sn}', 'white', f'eye_{sn}', lambda bm: add_blob(bm, tuple(e + n * 0.034 + Vector((0.004, 0.02, 0))), (0.01, 0.01, 0.01), sub=1), lump=0)
         piece(f'lid_{sn}', FUR, f'lid_{sn}', lambda bm: add_blob(bm, tuple(e + n * 0.004), (0.05, 0.056, 0.05), sub=3), lump=0)
-        b = e + Vector((0.0, 0.078, -s * 0.012)) + n * 0.02
+        b = e + Vector((0.0, 0.074, -s * 0.014)) - n * 0.002
         piece(f'brow_{sn}', FUR_DARK, f'brow_{sn}', lambda bm: add_blob(bm, tuple(b), (0.02, 0.013, 0.05), rot=(0, yaw * 0.6, 0), sub=2), lump=0)
 
         # ear: felt leaf, pink lining, dark tuft
@@ -145,22 +146,20 @@ def build():
 
     # --- tail: fluffy puffs along the S, melted together
     def tail(bm):
-        for i in range(19):
-            x, y, r = catmull(TAIL, i / 18)
+        for i in range(41):
+            x, y, r = catmull(TAIL, i / 40)
             add_blob(bm, (x, y, 0), (r, r, r * 0.8), sub=3)
-        # loose tufts, so the outline is not a tube
-        for i, (u, ang, k) in enumerate([(0.3, 2.4, 0.6), (0.42, -0.4, 0.55), (0.55, 2.9, 0.62), (0.66, -0.3, 0.6), (0.78, 2.7, 0.62), (0.88, 0.2, 0.55), (0.96, 1.6, 0.6)]):
-            x, y, r = catmull(TAIL, u)
-            add_blob(bm, (x + math.cos(ang) * r * 0.85, y + math.sin(ang) * r * 0.85, (i % 2 - 0.5) * r * 0.5), (r * k,) * 3, sub=2)
-    piece('tail', FUR, tail_weights, tail, fuse=dict(voxel=0.016, relax=5, faces=2000), lump=0.012)
+    piece('tail', FUR_TAIL, tail_weights, tail, fuse=dict(voxel=0.014, relax=12, faces=2000), lump=0.003)
+    # the tip: the last stretch again, a little fatter, ending in a point
     def tip(bm):
-        x, y, r = catmull(TAIL, 1.0)
-        add_blob(bm, (x - 0.035, y + 0.035, 0), (r * 0.9, r * 0.9, r * 0.74), sub=3)
-    piece('tailTip', CREAM, f'tail_{TAIL_BONES}', tip, lump=0.006)
+        for i in range(12):
+            x, y, r = catmull(TAIL, 0.86 + 0.14 * i / 11)
+            add_blob(bm, (x, y, 0), (r * 1.08 + 0.006, r * 1.08 + 0.006, r * 0.86 + 0.006), sub=3)
+    piece('tailTip', CREAM_TAIL, f'tail_{TAIL_BONES}', tip, fuse=dict(voxel=0.01, relax=8, faces=500), lump=0.002)
 
     # --- blanket stitches round the belly patch
     def stitches(bm):
-        c, r = Vector((0.085, 0.345, 0)), Vector((0.135, 0.185, 0.132))
+        c, r = Vector((0.095, 0.345, 0)), Vector((0.138, 0.185, 0.132))
         for i in range(18):
             a = i / 18 * math.tau
             # ring on the patch where it meets the body, and a point just outside it on the body

@@ -16,6 +16,7 @@ const SLIDERS: Slider[] = [
   { id: 'models', no: 'Modeller (0 = gråboks, 1 = modeller)', en: 'Models (0 = grey box, 1 = models)', min: 0, max: 1, step: 1, def: 1 },
   { id: 'feltSheen', no: 'Filt: lodden kant (%)', en: 'Felt: fuzzy edge (%)', min: 0, max: 100, step: 5, def: 100 },
   { id: 'feltBump', no: 'Filt: fibre (%)', en: 'Felt: fibres (%)', min: 0, max: 400, step: 10, def: 160 },
+  { id: 'furLength', no: 'Pels: lengde (%, 0 = av)', en: 'Fur: length (%, 0 = off)', min: 0, max: 200, step: 10, def: 100 },
   { id: 'markSize', no: 'Læringsmerke (%)', en: 'Learning mark (%)', min: 0, max: 250, step: 5, def: 150 },
   { id: 'gore', no: 'Søl', en: 'Gore', min: 0, max: 3, step: 0.25, def: 1 },
   { id: 'routeAlpha', no: 'Rutelinjer: synlighet (%)', en: 'Route lines: opacity (%)', min: 0, max: 100, step: 5, def: 55 },

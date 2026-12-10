@@ -1,7 +1,8 @@
 """Paper parachute (B-021): a folded paper canopy, strings, and the bundle it comes out of.
 
 Same units as the squirrel (its feet at the origin). Three objects the game shows and hides:
-`pack` (on the back while walking), `canopy` and `lines` (open, while gliding). The Silk parachute
+`pack` (a rucksack on the back while walking), `canopy` and `lines` (open, while gliding), and
+`harness` (straps round the chest, always worn). The Silk parachute
 uses the same shape with another colour.
 """
 import math
@@ -10,8 +11,10 @@ from mathutils import Vector, noise
 from lib import P, Piece, add_blob, add_box, add_cyl, finish
 
 MATERIALS = {'paper': ((0.86, 0.81, 0.68), 1.0, 0), 'string': ((0.2, 0.13, 0.08), 1.0, 0)}
-CY, R, H, GORES = 1.36, 0.62, 0.5, 8
-HANDS = [(0.07, 1.06, 0.2), (0.07, 1.06, -0.2)]
+CY, R, H, GORES = 1.62, 0.66, 0.5, 8
+# The harness: straps over the shoulders, and a riser from each shoulder up to where the lines meet.
+SHOULDERS = [(0.0, 0.66, 0.13), (0.0, 0.66, -0.13)]
+MEET = [(-0.02, 1.22, 0.24), (-0.02, 1.22, -0.24)]
 
 
 def rim(phi, k=1.0):
@@ -45,23 +48,37 @@ def build():
         prev = ring
     canopy = finish('canopy', [Piece('canopy', 'paper', bm, None, smooth=False)], MATERIALS)
 
-    # lines: from every seam down to the two hands
+    # lines: from every seam down to where they meet over each shoulder, then one riser to the harness
     bm = bmesh.new()
     for g in range(GORES):
-        phi = g / GORES * math.tau
+        phi = (g + 0.5) / GORES * math.tau
         a = rim(phi, 1.0)
-        b = HANDS[0] if a[2] >= 0 else HANDS[1]
-        add_cyl(bm, a, b, 0.006, seg=5)
+        add_cyl(bm, a, MEET[0] if a[2] >= 0 else MEET[1], 0.006, seg=5)
+    for k in (0, 1):
+        add_cyl(bm, MEET[k], SHOULDERS[k], 0.011, seg=6)
     finish('lines', [Piece('lines', 'string', bm, None)], MATERIALS)
 
-    # pack: the folded bundle on the back, tied with string
+    # pack: a paper bundle worn as a rucksack, tied with string
     bm = bmesh.new()
-    add_box(bm, (-0.215, 0.47, 0), (0.09, 0.2, 0.2), rot_z=0.12)
-    add_box(bm, (-0.27, 0.48, 0), (0.05, 0.15, 0.16), rot_z=0.12)
+    add_box(bm, (-0.225, 0.47, 0), (0.1, 0.22, 0.22), rot_z=0.1)
+    add_box(bm, (-0.285, 0.48, 0), (0.05, 0.16, 0.17), rot_z=0.1)
     paper = Piece('packPaper', 'paper', bm, None, smooth=False)
     bm = bmesh.new()
-    add_box(bm, (-0.23, 0.47, 0), (0.15, 0.02, 0.212), rot_z=0.12)
-    add_box(bm, (-0.23, 0.47, 0), (0.15, 0.212, 0.02), rot_z=0.12)
-    string = Piece('packString', 'string', bm, None, smooth=False)
-    finish('pack', [paper, string], MATERIALS)
+    add_box(bm, (-0.24, 0.47, 0), (0.16, 0.022, 0.232), rot_z=0.1)
+    add_box(bm, (-0.24, 0.47, 0), (0.16, 0.232, 0.022), rot_z=0.1)
+    finish('pack', [paper, Piece('packString', 'string', bm, None, smooth=False)], MATERIALS)
+
+    # harness: always worn. Straps follow the chest: over each shoulder, down the front, and one across.
+    bm = bmesh.new()
+    cx, cy, rx, ry = 0.025, 0.49, 0.142, 0.148
+    def on_chest(deg, z):
+        a = math.radians(deg)
+        return (cx + math.cos(a) * rx, cy + math.sin(a) * ry, z)
+    for s in (-1, 1):
+        z = s * 0.1
+        pts = [(-0.19, 0.56, z)] + [on_chest(d, z) for d in (150, 125, 100, 75, 50, 25, 0, -25, -50)] + [(-0.02, 0.33, s * 0.17), (-0.19, 0.4, z)]
+        for p, q in zip(pts, pts[1:]):
+            add_cyl(bm, p, q, 0.014, seg=6)
+    add_cyl(bm, on_chest(10, -0.1), on_chest(10, 0.1), 0.014, seg=6)
+    finish('harness', [Piece('harness', 'string', bm, None)], MATERIALS)
     return canopy
