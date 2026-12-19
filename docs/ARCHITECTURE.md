@@ -100,6 +100,7 @@ Each layer is a slab `layerGap × layerFill` deep with an open trench to the nex
 Player 1: keyboard A (WASD + space) and gamepad 1. Player 2: keyboard B (arrows + enter) and gamepad 2. With one player, every device drives player 1.
 
 ## Build, version and checks
+- `npm run dev`: dev server on http://localhost:5180 (`server.port` in `vite.config.ts`, strict, so a clash fails loudly; Gravity Turn uses 5173/5174). The tools start their own servers on 5197–5199.
 - `npm run build`: `tsc --noEmit`, then Vite to `dist/`. Works the same on Windows and Linux.
 - `vite.config.ts` reads the newest `## B-NNN` in `docs/beslutningslogg.md` plus the Oslo build time into `__BUILD__`; the game shows it on screen. The dev server reads it at start, so restart it after pulling.
 - F2 picks: on the dev server, `src/debug/tuning.ts` posts the changed sliders to `/__tuning`, and a small plugin in `vite.config.ts` writes them to `tuning-picks.json` (gitignored). Claude reads that file on the tester's PC and moves the picks into the slider defaults.
