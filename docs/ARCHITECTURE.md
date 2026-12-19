@@ -26,6 +26,8 @@ Version 0.5 – 06.12.2026. Living document in English; update it when the struc
 | `tools/build.mjs` | Cross-platform build (type check + Vite) |
 | `tools/lib/env.cjs` | Starts Vite through node; GPU flags for Chromium (`glArgs`) |
 | `tools/determinism/` | Determinism check, tapes, expected hashes |
+| `tools/shot/` | Screenshot check in headless Chromium (`npm run shot`) |
+| `tools/hooks/guard.mjs` | Claude Code hook: version and TAPE_RULES rules on commit and push |
 
 ## Level, layers and movement (B-005)
 - `World.cells` holds one value per (layer, row, column): the index of its material in `src/data/materials.ts` (air, dirt, crossing = air a squirrel may change layer from, bedrock). The sim reads only the material flags (`solid`, `diggable`). All reads go through `cellAt` / `solidAt` / `standable`; every write goes through `setCell`, which bumps `World.terrainRev`. Level data: `src/data/level1.ts`, one string grid per layer.
@@ -98,10 +100,13 @@ Each layer is a slab `layerGap × layerFill` deep with an open trench to the nex
 Player 1: keyboard A (WASD + space) and gamepad 1. Player 2: keyboard B (arrows + enter) and gamepad 2. With one player, every device drives player 1.
 
 ## Build, version and checks
+- `npm run dev`: dev server on http://localhost:5180 (`server.port` in `vite.config.ts`, strict, so a clash fails loudly; Gravity Turn uses 5173/5174). The tools start their own servers on 5197–5199.
 - `npm run build`: `tsc --noEmit`, then Vite to `dist/`. Works the same on Windows and Linux.
 - `vite.config.ts` reads the newest `## B-NNN` in `docs/beslutningslogg.md` plus the Oslo build time into `__BUILD__`; the game shows it on screen. The dev server reads it at start, so restart it after pulling.
 - F2 picks: on the dev server, `src/debug/tuning.ts` posts the changed sliders to `/__tuning`, and a small plugin in `vite.config.ts` writes them to `tuning-picks.json` (gitignored). Claude reads that file on the tester's PC and moves the picks into the slider defaults.
 - `npm run check` (`tools/determinism/check.cjs [chromium|firefox|webkit] [--write]`): plays all tapes and compares world hashes with `expected.json`. Run in all three engines before merging. `npm run setup:tools` installs Playwright (kept out of package.json).
+- `npm run shot` (`tools/shot/shot.cjs [out.png] [--hash sandbox] [--size WxH] [--do steps]`): opens the game in headless Chromium (real GPU on Windows, SwiftShader in the cloud), plays a few inputs (`wait:2,key:Space,wait:6` by default), saves a screenshot (default `shots/latest.png`, gitignored) and prints the build string and every page or console error. Exit 1 on any error.
+- `.claude/settings.json` runs `tools/hooks/guard.mjs` before every Bash/PowerShell call in Claude Code. It only acts on `git commit` and `git push` and fails open if it breaks. Commit: changes to `src/core`/`src/data` need TAPE_RULES and `expected.json` to change together, or a `Sim: unchanged` line in the message. Push: a branch that changes `src/` since `origin/main` must add a `## B-NNN` entry with a `Visjon:` line, which mentions TAPE_RULES if the branch bumps it. It is a Claude Code hook, not a git hook, so a person committing by hand is not stopped.
 - GitHub Actions is not used by default; checks run locally (on the PC) before merging.
 
 ## Open technical questions

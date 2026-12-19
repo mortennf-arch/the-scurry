@@ -46,5 +46,8 @@ export default defineConfig({
   define: { __BUILD__: JSON.stringify(build) },
   // Models (B-021): `import url from './x.glb?inline'` gives the file as a data URL, so the build stays one file.
   assetsInclude: ['**/*.glb'],
+  // The dev server's port: 5180, so it never collides with Gravity Turn (5173/5174) on Morten's PC.
+  // strictPort: if 5180 is taken, stop with an error instead of quietly moving to another port.
+  server: { port: 5180, strictPort: true },
   build: { chunkSizeWarningLimit: 4000 },
 });
