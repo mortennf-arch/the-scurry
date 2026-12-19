@@ -4,3 +4,4 @@ dist/
 .env
 tuning-picks.json
 __pycache__/
+shots/

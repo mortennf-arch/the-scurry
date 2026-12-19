@@ -24,6 +24,8 @@ Read `docs/GDD.md`, `docs/beslutningslogg.md`, `docs/backlog.md` and `docs/ARCHI
 ## Versions and decisions
 - Every version Morten tests gets a new `## B-NNN` entry in `docs/beslutningslogg.md`; the build shows "B-NNN · dd.mm hh:mm" on screen. Always tell Morten the exact version string.
 - A change that alters the simulation on purpose: bump `TAPE_RULES` in `src/core/tape.ts` and rewrite `tools/determinism/expected.json` with `--write`, and say so in the B-entry.
+- `tools/hooks/guard.mjs` (a Claude Code hook in `.claude/settings.json`) checks these rules on every `git commit` and `git push` and blocks what breaks them. A commit that changes `src/core` or `src/data` without meaning to change the simulation gets a `Sim: unchanged` line in its message, after `npm run check -- chromium` passed. Don't work around a block; fix what it names.
+- Before telling Morten a version is ready to test: `npm run shot -- --hash sandbox` (and without the hash if the change shows outside the sandbox), then read `shots/latest.png` and look at it. Fix page errors and anything that looks wrong first. Tell him what you looked at.
 
 ## Checks before merging to main
 `npm run build`, then `npm run check -- chromium`, `-- firefox`, `-- webkit`. Long runs go on Morten's PC. GitHub Actions is not used unless Morten says so.

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "node tools/build.mjs",
     "check": "node tools/determinism/check.cjs",
-    "setup:tools": "npm i --no-save playwright && npx playwright install chromium firefox webkit"
+    "setup:tools": "npm i --no-save playwright && npx playwright install chromium firefox webkit",
+    "shot": "node tools/shot/shot.cjs"
   },
   "dependencies": {
     "three": "0.170.0"
